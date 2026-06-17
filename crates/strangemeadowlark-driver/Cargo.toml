@@ -1,0 +1,16 @@
+[package]
+name = "strangemeadowlark-driver"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "StrangeMeadowlark build-system driver (CLI)"
+
+[[bin]]
+name = "strangemeadowlark-driver"
+path = "src/main.rs"
+
+[dependencies]
+strangemeadowlark-runtime.workspace = true
+anyhow.workspace = true

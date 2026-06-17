@@ -1,0 +1,30 @@
+[package]
+name = "strangemeadowlark"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["starlark"]
+categories = ["development-tools"]
+description = "Parser for the Starlark configuration language. Ported from https://github.com/google/starlark-go"
+
+# The formatter is a native-only binary. The library target (src/lib.rs) is
+# what downstream workspace members (codegen, runtime, mangle, driver) depend
+# on. The library has no WASM- or wasmtime-related dependencies.
+[[bin]]
+name = "strangemeadowlark_formatter"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0"
+num-bigint = "0.4"
+num-traits = "0.2"
+unicode_categories = "0.1"
+bumpalo = "3.14"
+thiserror = "2"
+pretty = "0.12"
+
+[dev-dependencies]
+googletest = "0.14"

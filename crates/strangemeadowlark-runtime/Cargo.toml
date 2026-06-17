@@ -1,0 +1,20 @@
+[package]
+name = "strangemeadowlark-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "WASM runtime and host ABI for executing StrangeMeadowlark BUILD modules"
+
+[dependencies]
+strangemeadowlark.workspace = true
+strangemeadowlark-codegen.workspace = true
+strangemeadowlark-mangle.workspace = true
+mangle-common.workspace = true
+mangle-interpreter.workspace = true
+mangle-driver.workspace = true
+anyhow.workspace = true
+# TODO(M0b): add `wasmtime` to instantiate and run the SML WASM modules
+# produced by `strangemeadowlark-codegen`, plus the SML host ABI (the safe
+# action interface) wired through a wasmtime `Linker`.

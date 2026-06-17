@@ -1,0 +1,17 @@
+[package]
+name = "strangemeadowlark-mangle"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Mangle (Datalog) build-graph schema and fact bridge for StrangeMeadowlark"
+
+[dependencies]
+strangemeadowlark.workspace = true
+mangle-ast.workspace = true
+mangle-analysis.workspace = true
+mangle-ir.workspace = true
+mangle-common.workspace = true
+mangle-driver.workspace = true
+anyhow.workspace = true

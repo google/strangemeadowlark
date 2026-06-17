@@ -1,0 +1,16 @@
+[package]
+name = "strangemeadowlark-codegen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "WASM code generation backend for StrangeMeadowlark (MIR -> wasm32-unknown-unknown)"
+
+[dependencies]
+strangemeadowlark.workspace = true
+wasm-encoder.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+wasmparser.workspace = true

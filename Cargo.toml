@@ -1,25 +1,49 @@
-[package]
-name = "strangemeadowlark"
-version = "0.6.3"
+# StrangeMeadowlark workspace.
+#
+# The `strangemeadowlark` crate (crates/strangemeadowlark) is the compiler
+# core (parser / resolver / gradual types / MIR / interpreter) and is kept
+# pure: it has no WASM- or wasmtime-related dependencies. The WASM codegen,
+# runtime, Mangle bridge, and driver are separate workspace members that
+# depend on the core.
+[workspace]
+resolver = "2"
+members = [
+    "crates/strangemeadowlark",
+    "crates/strangemeadowlark-codegen",
+    "crates/strangemeadowlark-mangle",
+    "crates/strangemeadowlark-runtime",
+    "crates/strangemeadowlark-driver",
+]
+
+[workspace.package]
+version = "0.7.0"
 edition = "2024"
 license = "Apache-2.0"
-keywords = ["starlark"]
-categories = ["development-tools"]
-description = "Parser for the Starlark configuration language. Ported from https://github.com/google/starlark-go"
+authors = ["Burak Emir <burak.emir@gmail.com>"]
 repository = "https://codeberg.org/TauCeti/strangemeadowlark/"
 
-[[bin]]
-name = "strangemeadowlark_formatter"
-path = "src/main.rs"
+[workspace.dependencies]
+# --- Internal crates (path + version: publish-ready, path used locally) ---
+# All internal crates share the workspace version (see [workspace.package]).
+strangemeadowlark = { version = "0.7.0", path = "crates/strangemeadowlark" }
+strangemeadowlark-codegen = { version = "0.7.0", path = "crates/strangemeadowlark-codegen" }
+strangemeadowlark-mangle = { version = "0.7.0", path = "crates/strangemeadowlark-mangle" }
+strangemeadowlark-runtime = { version = "0.7.0", path = "crates/strangemeadowlark-runtime" }
 
-[dependencies]
+# --- External shared dependencies ---
 anyhow = "1.0"
-num-bigint = "0.4"
-num-traits = "0.2"
-unicode_categories = "0.1"
-bumpalo = "3.14"
-thiserror = "2"
-pretty = "0.12"
+wasm-encoder = "0.245"
+wasmparser = "0.245"
 
-[dev-dependencies]
-googletest = "0.14"
+# --- Mangle (Datalog) crates.
+# Published on crates.io at 0.7.0. Only the wasmtime-free crates are
+# referenced here; `mangle-vm` (wasmtime/server) is an optional dependency of
+# `mangle-driver` behind its `server` feature, which we leave off so no
+# wasmtime is pulled in. Add `mangle-vm` (or enable `server` on
+# `mangle-driver`) only where sandboxed WASM query execution is needed.
+mangle-ast = "0.7.0"
+mangle-analysis = "0.7.0"
+mangle-ir = "0.7.0"
+mangle-common = { version = "0.7.0", features = ["edge"] }
+mangle-interpreter = "0.7.0"
+mangle-driver = "0.7.0"
