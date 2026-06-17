@@ -29,7 +29,12 @@ struct Host {
 }
 
 impl Host {
-    fn new(strings: Vec<String>) -> Self { Host { slab: Vec::new(), compound: None, strings } }
+    fn new(strings: Vec<String>) -> Self {
+        // Reserve slab[0] = None so that a null externref (uninitialized WASM
+        // local) maps to Value::None, matching the interpreter (which seeds
+        // locals with None). Real allocations start at index 1.
+        Host { slab: vec![Value::None], compound: None, strings }
+    }
     fn alloc(&mut self, v: Value) -> u32 { let i = self.slab.len() as u32; self.slab.push(v); i }
     fn get(&self, idx: u32) -> &Value { &self.slab[idx as usize] }
     fn str_by_id(&self, id: i32) -> &str { &self.strings[(id - 1) as usize] }
@@ -234,4 +239,35 @@ fn check(src: &str, func_name: &str, args: &[Value]) -> Result<()> {
 #[test] fn nested_call_with_capture() -> Result<()> {
     // A nested function captures a value and is called directly.
     check("def f(base):\n  def add_base(n):\n    return base + n\n  return add_base(10)\n", "f", &[Value::Int(7)])
+}
+
+// cell_counter is invalid Starlark: `count = count + 1` in `inc` makes `count`
+// a local of `inc` (no `nonlocal`), read before assignment. The codegen must
+// reject it instead of emitting WASM that silently produces a wrong result.
+#[test]
+fn cell_counter_rejected() -> Result<()> {
+    let src = "def f(start):\n  count = start\n  def inc():\n    count = count + 1\n    return count\n  inc()\n  return inc()\n";
+    let arena = Arena::new();
+    let file = parse(&arena, src)?;
+    let FileUnitWithModule { module, .. } = resolve_file(&file, &arena, |_| false, |_| false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    let mut fi = None;
+    for stmt in file.stmts.iter() { if let StmtData::DefStmt { name, function, .. } = &stmt.data { if name.name == "f" { fi = Some(function.borrow().unwrap()); } } }
+    let fi = fi.unwrap();
+    let params = MirBuilder::param_kinds(&module.functions[fi]);
+    let lowered = Lowered::build(&arena, &module, fi);
+    match compile("f", &lowered, fi, &params) {
+        Ok(_) => panic!("expected definite-assignment error, got Ok"),
+        Err(e) => {
+            let msg = e.to_string();
+            assert!(msg.contains("before first assignment"), "unexpected error: {msg}");
+        }
+    }
+    Ok(())
+}
+
+// No false positive: a body-local captured (read-only) by a nested function.
+// MakeCell runs at entry before the body assigns the local; the analysis must
+// treat MakeCell as write-only and not flag it.
+#[test] fn body_local_capture() -> Result<()> {
+    check("def f():\n  count = 0\n  def get():\n    return count\n  return get()\n", "f", &[])
 }

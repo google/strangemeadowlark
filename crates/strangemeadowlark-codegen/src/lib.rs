@@ -159,6 +159,14 @@ pub fn compile(
     main_params: &[ParamKind],
 ) -> Result<CompiledModule> {
     let func_infos = build_func_infos(lowered, main_func_index, main_params)?;
+    // Reject code that would abort in the interpreter but silently produce a
+    // wrong result in WASM (uninitialized locals read garbage from the value
+    // slab). A forward "must" dataflow analysis: any read of a local not
+    // definitely assigned at the read point is an error.
+    //
+    // TODO: promote to a core `Lowered` analysis and wire into the interpreter
+    // (which currently silently produces Abort/None) so the check is shared.
+    check_definite_assignment(lowered, &func_infos)?;
     let callee_map = build_callee_map(lowered);
     let builtin_map = build_builtin_map(lowered);
     let mut strings = StringTable::new();
@@ -1104,6 +1112,242 @@ fn terminator_uses_capture(t: &Terminator) -> bool {
 
 fn is_fixed_arity(params: &[ParamKind]) -> bool {
     params.iter().all(|p| matches!(p, ParamKind::Positional { .. } | ParamKind::Optional { .. }))
+}
+
+// ── Definite-assignment (uninitialized-use) dataflow analysis ──────────
+//
+// A forward "must" analysis over the per-function MIR CFG. A local is
+// *definitely assigned* at a program point if it is assigned on all paths
+// reaching that point (the return slot and parameters are pre-assigned at
+// entry). Any *read* of a local that is not definitely assigned is reported.
+//
+// This catches e.g. `count = count + 1` where `count` is a fresh local of the
+// enclosing function (Starlark has no `nonlocal`, so the assignment makes
+// `count` local to the function and the RHS reads it before it is assigned).
+// In the interpreter this aborts at runtime; in WASM it would silently read
+// garbage from the value slab, so the codegen rejects it up front.
+//
+// The lattice is the powerset of frame-relative local indices, ordered by
+// superset (top = all locals definitely assigned). Confluence is intersection;
+// the transfer adds writes. We iterate from top to the greatest fixpoint
+// (the analysis is distributive, so the greatest fixpoint equals the
+// meet-over-all-paths solution — no false positives).
+fn check_definite_assignment(lowered: &Lowered<'_>, func_infos: &[FuncInfo]) -> Result<()> {
+    let mut errors: Vec<String> = Vec::new();
+    for fi in func_infos {
+        check_function_assignment(lowered, fi, &mut errors);
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        bail!(
+            "definite-assignment errors (local may be used before first assignment):\n{}",
+            errors.join("\n")
+        );
+    }
+}
+
+fn check_function_assignment(lowered: &Lowered<'_>, fi: &FuncInfo, errors: &mut Vec<String>) {
+    let blocks = &fi.blocks;
+    if blocks.is_empty() {
+        return;
+    }
+    let entry = blocks[0]; // == start_block (a function's own blocks are all >= start)
+    let n_params = fi.params.len();
+
+    let max_local = blocks
+        .iter()
+        .flat_map(|&b| collect_local_indices(&lowered.blocks()[b]))
+        .max()
+        .unwrap_or(0);
+    let n_locals = max_local + 1;
+
+    // Pre-assigned at entry: return slot (0) + parameters (1..=n_params).
+    let initial: HashSet<usize> = std::iter::once(0usize)
+        .chain(1..=n_params)
+        .filter(|&i| i < n_locals)
+        .collect();
+    let top: HashSet<usize> = (0..n_locals).collect();
+
+    // Predecessors (restricted to this function's blocks).
+    let block_set: HashSet<usize> = blocks.iter().copied().collect();
+    let mut preds: HashMap<usize, Vec<usize>> = HashMap::new();
+    for &b in blocks {
+        for s in block_successors(&lowered.blocks()[b]) {
+            if block_set.contains(&s) {
+                preds.entry(s).or_default().push(b);
+            }
+        }
+    }
+
+    let mut in_sets: HashMap<usize, HashSet<usize>> =
+        blocks.iter().map(|&b| (b, top.clone())).collect();
+    let mut out_sets: HashMap<usize, HashSet<usize>> =
+        blocks.iter().map(|&b| (b, top.clone())).collect();
+    in_sets.insert(entry, initial.clone());
+
+    // Fixpoint: iterate from top downward to the greatest fixpoint.
+    loop {
+        let mut changed = false;
+        for &b in blocks {
+            let new_in = if b == entry {
+                initial.clone()
+            } else {
+                preds.get(&b).map_or(top.clone(), |ps| {
+                    ps.iter()
+                        .fold(top.clone(), |acc, &p| acc.intersection(&out_sets[&p]).copied().collect())
+                })
+            };
+            let mut cur = new_in.clone();
+            let blk = &lowered.blocks()[b];
+            for instr in blk.instructions() {
+                for w in instr_writes(instr) {
+                    cur.insert(w);
+                }
+            }
+            for w in term_writes(blk.terminator()) {
+                cur.insert(w);
+            }
+            if cur != out_sets[&b] {
+                out_sets.insert(b, cur);
+                changed = true;
+            }
+            in_sets.insert(b, new_in);
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    // Final pass: report reads of not-definitely-assigned locals.
+    let mut seen: HashSet<usize> = HashSet::new();
+    for &b in blocks {
+        let mut cur = in_sets[&b].clone();
+        let blk = &lowered.blocks()[b];
+        for instr in blk.instructions() {
+            for r in instr_reads(instr) {
+                if !cur.contains(&r) && seen.insert(r) {
+                    report_uninitialized(lowered, fi, r, errors);
+                }
+            }
+            for w in instr_writes(instr) {
+                cur.insert(w);
+            }
+        }
+        for r in term_reads(blk.terminator()) {
+            if !cur.contains(&r) && seen.insert(r) {
+                report_uninitialized(lowered, fi, r, errors);
+            }
+        }
+    }
+}
+
+fn report_uninitialized(lowered: &Lowered<'_>, fi: &FuncInfo, rel: usize, errors: &mut Vec<String>) {
+    let abs = fi.local_offset + rel;
+    let name = lowered
+        .locals()
+        .get(abs)
+        .and_then(|ld| ld.name)
+        .map(|i| i.name.to_string())
+        .unwrap_or_else(|| format!("local #{}", rel));
+    errors.push(format!(
+        "  function #{}: local '{}' may be used before first assignment",
+        fi.func_index, name
+    ));
+}
+
+/// Successor blocks of a block (within the CFG).
+fn block_successors(block: &BlockData) -> Vec<usize> {
+    match block.terminator() {
+        Terminator::Jump(t) => vec![t.index()],
+        Terminator::ConditionalJump { true_tgt, false_tgt, .. } => {
+            vec![true_tgt.index(), false_tgt.index()]
+        }
+        Terminator::Call { target, .. } => vec![target.index()],
+        _ => vec![],
+    }
+}
+
+/// Locals *read* by an instruction (before any write it performs).
+fn instr_reads(instr: &Instruction) -> Vec<usize> {
+    match instr {
+        Instruction::Eval(rv) => rvalue_locals(rv),
+        Instruction::Assign(place, rv) => {
+            let mut v = rvalue_locals(rv);
+            v.extend(place_reads(place));
+            v
+        }
+        // MakeCell wraps the current value to seed a cell; the read is
+        // incidental (None is acceptable) and the local is captured by nested
+        // functions before the enclosing body assigns it, so we treat MakeCell
+        // as write-only to avoid false positives. MkFunc/Ascribe are no-ops.
+        Instruction::MakeCell(_) | Instruction::MkFunc(_, _) | Instruction::Nop
+        | Instruction::Ascribe(_, _) => vec![],
+    }
+}
+
+/// Locals *assigned* by an instruction.
+fn instr_writes(instr: &Instruction) -> Vec<usize> {
+    match instr {
+        Instruction::Assign(place, _) => place_writes(place),
+        Instruction::MakeCell(l) => vec![l.index()],
+        _ => vec![],
+    }
+}
+
+/// Locals read by a place (for projections; a simple target is a write, not a read).
+fn place_reads(place: &Place) -> Vec<usize> {
+    let mut v = Vec::new();
+    if let Ref::Local(l) = place.place_ref() {
+        // A simple target (no projection) is the write destination, not a read.
+        if !place.projections().is_empty() {
+            v.push(l.index()); // container/cell local is read through the projection
+        }
+    }
+    if let Some(Projection::Index(idx)) = place.projections().first() {
+        v.push(idx.index());
+    }
+    v
+}
+
+/// Locals assigned by a place (only a simple local target; projections write
+/// *through* a container/cell, not the local itself).
+fn place_writes(place: &Place) -> Vec<usize> {
+    if place.projections().is_empty() {
+        if let Ref::Local(l) = place.place_ref() {
+            return vec![l.index()];
+        }
+    }
+    vec![]
+}
+
+/// Locals read by a terminator.
+fn term_reads(term: &Terminator) -> Vec<usize> {
+    match term {
+        Terminator::Call { func, args, kwargs, starred_arg, starstar_arg, .. } => {
+            let mut v = vec![func.index()];
+            v.extend(args.iter().map(|l| l.index()));
+            v.extend(kwargs.iter().map(|(_, l)| l.index()));
+            if let Some(l) = starred_arg {
+                v.push(l.index());
+            }
+            if let Some(l) = starstar_arg {
+                v.push(l.index());
+            }
+            v
+        }
+        Terminator::ConditionalJump { cond, .. } => operand_locals(cond),
+        _ => vec![],
+    }
+}
+
+/// Locals assigned by a terminator (Call writes its destination on the edge
+/// into the continuation block).
+fn term_writes(term: &Terminator) -> Vec<usize> {
+    match term {
+        Terminator::Call { destination, .. } => vec![destination.index()],
+        _ => vec![],
+    }
 }
 
 #[cfg(test)]
