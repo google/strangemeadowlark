@@ -32,6 +32,8 @@ strangemeadowlark-runtime = { version = "0.7.0", path = "crates/strangemeadowlar
 
 # --- External shared dependencies ---
 anyhow = "1.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 wasm-encoder = "0.245"
 wasmparser = "0.245"
 

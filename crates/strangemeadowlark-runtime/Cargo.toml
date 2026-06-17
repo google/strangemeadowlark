@@ -15,6 +15,9 @@ mangle-common.workspace = true
 mangle-interpreter.workspace = true
 mangle-driver.workspace = true
 anyhow.workspace = true
-# TODO(M0b): add `wasmtime` to instantiate and run the SML WASM modules
-# produced by `strangemeadowlark-codegen`, plus the SML host ABI (the safe
-# action interface) wired through a wasmtime `Linker`.
+wasmtime = "41"
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
