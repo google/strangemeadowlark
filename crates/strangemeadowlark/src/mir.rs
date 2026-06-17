@@ -309,6 +309,10 @@ pub enum ParamKind {
 pub struct FuncDescriptor {
     start_block: usize,
     frame_size: usize,
+    /// Offset into `Lowered::locals()` where this function's frame begins.
+    /// The MIR builder interleaves nested function locals within the parent's,
+    /// so this offset is not simply the sum of preceding frame sizes.
+    local_offset: usize,
     /// Ordered list of parameter kinds, matching the local layout
     /// (locals[1] = first param, locals[2] = second, ...)
     params: Vec<ParamKind>,
@@ -321,6 +325,9 @@ impl FuncDescriptor {
     pub fn frame_size(&self) -> usize {
         self.frame_size
     }
+    pub fn local_offset(&self) -> usize {
+        self.local_offset
+    }
     pub fn params(&self) -> &[ParamKind] {
         &self.params
     }
@@ -328,6 +335,7 @@ impl FuncDescriptor {
         FuncDescriptor {
             start_block: self.start_block + block_offset,
             frame_size: self.frame_size,
+            local_offset: self.local_offset + local_offset,
             params: self.params.clone(),
         }
     }
@@ -1053,6 +1061,7 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                     FuncDescriptor {
                         start_block: block_offset,
                         frame_size: builder.locals.len(),
+                        local_offset,
                         params: Self::param_kinds(&self.module.functions[func_index]),
                     },
                 );
@@ -1550,6 +1559,7 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                     FuncDescriptor {
                         start_block: block_offset,
                         frame_size: builder.locals.len(),
+                        local_offset,
                         params: Self::param_kinds(&self.module.functions[func_index]),
                     },
                 );
