@@ -34,11 +34,36 @@ pub struct Lowered<'a> {
     funcs: HashMap<usize, FuncDescriptor>,
 }
 
+impl<'a> Lowered<'a> {
+    /// Build the MIR for a single function in a resolved module.
+    ///
+    /// `func_index` is the resolver-assigned index stored in
+    /// `DefStmt.function` / `LambdaExpr.function` after [`resolve_file`].
+    pub fn build(arena: &'a Arena, module: &Module<'a>, func_index: usize) -> Lowered<'a> {
+        let mut builder = MirBuilder::new(arena, module);
+        builder.build_mir(func_index);
+        builder.lowered()
+    }
+
+    pub fn blocks(&self) -> &[BlockData] {
+        &self.blocks
+    }
+    pub fn locals(&self) -> &[LocalDef<'a>] {
+        &self.locals
+    }
+    pub fn funcs(&self) -> &HashMap<usize, FuncDescriptor> {
+        &self.funcs
+    }
+}
+
 /// Index into Vec<BlockData>.
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
 pub struct Block(usize);
 
 impl Block {
+    pub fn index(&self) -> usize {
+        self.0
+    }
     fn apply_offset(&self, block_offset: usize) -> Self {
         Block(self.0 + block_offset)
     }
@@ -48,12 +73,15 @@ impl Block {
 pub struct Local(usize);
 
 impl Local {
+    pub fn index(&self) -> usize {
+        self.0
+    }
     fn apply_offset(&self, local_offset: usize) -> Self {
         Local(self.0 + local_offset)
     }
 }
 
-const LOCAL_RETURN: Local = Local(0);
+pub const LOCAL_RETURN: Local = Local(0);
 
 /// A block is a (possibly empty) list of instructions and a terminator
 #[derive(PartialEq, Eq, Debug)]
@@ -66,6 +94,15 @@ pub struct BlockData {
 }
 
 impl BlockData {
+    pub fn instructions(&self) -> &[Instruction] {
+        &self.instructions
+    }
+    pub fn terminator(&self) -> &Terminator {
+        &self.terminator
+    }
+    pub fn function_info(&self) -> Option<&str> {
+        self.function_info.as_deref()
+    }
     fn new() -> Self {
         BlockData {
             instructions: vec![],
@@ -158,6 +195,13 @@ pub enum Ref {
 }
 
 impl Place {
+    pub fn place_ref(&self) -> Ref {
+        self.place_ref
+    }
+    pub fn projections(&self) -> &[Projection] {
+        &self.projections
+    }
+
     // Local place: contains Value directly.
     fn from_local(local: Local) -> Self {
         Place {
@@ -224,9 +268,9 @@ impl Operand {
 }
 
 #[derive(PartialEq, Eq)]
-struct LocalDef<'a> {
-    name: Option<&'a Ident<'a>>,
-    static_type: StaticType,
+pub struct LocalDef<'a> {
+    pub name: Option<&'a Ident<'a>>,
+    pub static_type: StaticType,
 }
 
 impl Display for LocalDef<'_> {
@@ -271,6 +315,15 @@ pub struct FuncDescriptor {
 }
 
 impl FuncDescriptor {
+    pub fn start_block(&self) -> usize {
+        self.start_block
+    }
+    pub fn frame_size(&self) -> usize {
+        self.frame_size
+    }
+    pub fn params(&self) -> &[ParamKind] {
+        &self.params
+    }
     fn apply_offset(&self, block_offset: usize, local_offset: usize) -> Self {
         FuncDescriptor {
             start_block: self.start_block + block_offset,
@@ -1000,7 +1053,7 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                     FuncDescriptor {
                         start_block: block_offset,
                         frame_size: builder.locals.len(),
-                        params: Self::param_kinds_from_function(&self.module.functions[func_index]),
+                        params: Self::param_kinds(&self.module.functions[func_index]),
                     },
                 );
                 let lowered = builder.lowered_with_offset(block_offset);
@@ -1151,7 +1204,7 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
 
     /// Extract parameter kinds from a resolved Function.
     /// This determines how the interpreter packs args at function entry.
-    fn param_kinds_from_function(func: &Function<'a>) -> Vec<ParamKind> {
+    pub fn param_kinds(func: &Function<'a>) -> Vec<ParamKind> {
         let mut params = Vec::new();
         let mut seen_star = false;
 
@@ -1497,7 +1550,7 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                     FuncDescriptor {
                         start_block: block_offset,
                         frame_size: builder.locals.len(),
-                        params: Self::param_kinds_from_function(&self.module.functions[func_index]),
+                        params: Self::param_kinds(&self.module.functions[func_index]),
                     },
                 );
                 let lowered = builder.lowered_with_offset(block_offset);
@@ -1708,7 +1761,7 @@ struct Activation {
 
 impl<'a> Lowered<'a> {
     /// Evaluating just one function. Useful for testing.
-    fn run(&self, args: &[Value], module: &Module<'a>) -> Value {
+    pub fn run(&self, args: &[Value], module: &Module<'a>) -> Value {
         struct FrameStack {
             state: Vec<Value>, //Vec<Slot>,
             frames: Vec<Activation>,

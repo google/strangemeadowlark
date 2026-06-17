@@ -34,10 +34,14 @@ mod walk;
 use id_gen::ID_GEN;
 
 pub use arena::Arena;
-pub use mir::{Lowered, MirBuilder};
+pub use binding::{Binding, BindingIndex, Function, Module, Scope};
+pub use mir::{
+    BinOp, Block, BlockData, FuncDescriptor, Instruction, Local, LocalDef, Lowered, MirBuilder,
+    Operand, ParamKind, Place, Projection, Ref, Rvalue, Terminator, UnOp, LOCAL_RETURN,
+};
 pub use parse::{Mode, ParseError, parse, parse_expr, parse_with_mode};
 pub use print::Printer;
-pub use resolve::resolve_file;
+pub use resolve::{FileUnitWithModule, resolve_file};
 pub use syntax::*;
 pub use token::*;
 pub use value::{StarlarkType, Value};
