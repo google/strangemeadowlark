@@ -15,3 +15,5 @@ anyhow.workspace = true
 [dev-dependencies]
 wasmparser.workspace = true
 wasmtime = "41"
+mangle-common.workspace = true
+mangle-interpreter.workspace = true

@@ -45,6 +45,22 @@ impl<'a> Lowered<'a> {
         builder.lowered()
     }
 
+    /// Build MIR for a file's top-level statements (not a named function).
+    ///
+    /// The resolver does not create a `Function` for the file scope; this
+    /// synthesizes one from the file's globals (which act as the file's
+    /// locals) and the given statements. Used to compile BUILD files, whose
+    /// top level is a sequence of rule calls and assignments.
+    pub fn build_file(
+        arena: &'a Arena,
+        module: &Module<'a>,
+        stmts: &'a [&'a crate::syntax::Stmt<'a>],
+    ) -> Lowered<'a> {
+        let mut builder = MirBuilder::new(arena, module);
+        builder.build_file_mir(stmts);
+        builder.lowered()
+    }
+
     pub fn blocks(&self) -> &[BlockData] {
         &self.blocks
     }
@@ -271,6 +287,10 @@ impl Operand {
 pub struct LocalDef<'a> {
     pub name: Option<&'a Ident<'a>>,
     pub static_type: StaticType,
+    /// True if this local corresponds to a predeclared or universal name
+    /// (e.g. `cc_library`, `len`). Such locals are provided externally and
+    /// should be considered pre-assigned by definite-assignment analysis.
+    pub predeclared: bool,
 }
 
 impl Display for LocalDef<'_> {
@@ -397,6 +417,10 @@ pub struct MirBuilder<'a, 'module> {
     loop_continue: Vec<Block>,
     funcs: HashMap<usize, FuncDescriptor>,
     offset: usize,
+    /// Cache: binding index → Local for predeclared/universal names.
+    /// These names have binding index 0, so `local()` can't use the index;
+    /// instead we create a dedicated local per predeclared name.
+    predeclared_locals: HashMap<usize, Local>,
 }
 
 impl<'a, 'module> MirBuilder<'a, 'module> {
@@ -416,6 +440,7 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
             loop_continue: vec![],
             funcs: HashMap::new(),
             offset,
+            predeclared_locals: HashMap::new(),
         }
     }
 
@@ -1141,14 +1166,33 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
         self.locals.push(LocalDef {
             name: Some(self.arena.alloc(Ident::new(Position::new(), name))),
             static_type: StaticType::any(),
+            predeclared: false,
         });
         Local(n as _)
     }
 
-    fn local(&self, id: &'a Ident<'a>) -> Local {
-        let b = id.binding.borrow().unwrap();
-        let b = self.module.binding(b);
-        Local(1 + (b.index as usize))
+    fn local(&mut self, id: &'a Ident<'a>) -> Local {
+        let bindx = id.binding.borrow().unwrap();
+        let b = self.module.binding(bindx);
+        match b.get_scope() {
+            Scope::Predeclared | Scope::Universal => {
+                // Predeclared/universal names have binding index 0 (aliasing
+                // with the first global). Create a dedicated local per name.
+                if let Some(&l) = self.predeclared_locals.get(&bindx.0) {
+                    return l;
+                }
+                let n = self.locals.len();
+                self.locals.push(LocalDef {
+                    name: Some(id),
+                    static_type: StaticType::any(),
+                    predeclared: true,
+                });
+                let l = Local(n as _);
+                self.predeclared_locals.insert(bindx.0, l);
+                l
+            }
+            _ => Local(1 + (b.index as usize)),
+        }
     }
 
     fn create_local(
@@ -1158,7 +1202,7 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
         cell: Option<BindingIndex>,
     ) -> Local {
         let n = self.locals.len();
-        let local = LocalDef { name: Some(id), static_type: StaticType::any() };
+        let local = LocalDef { name: Some(id), static_type: StaticType::any(), predeclared: false };
         self.locals.push(local);
         Local(n as _)
     }
@@ -1312,7 +1356,7 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
         }
 
         // Set up LOCAL_RETURN.
-        self.locals.push(LocalDef { name: None, static_type: StaticType::any() });
+        self.locals.push(LocalDef { name: None, static_type: StaticType::any(), predeclared: false });
 
         for local in func.locals.borrow().iter() {
             let b = self.module.binding(local);
@@ -1339,6 +1383,33 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
 
         // Phase 2: Typing pass — assign StaticType to locals based on annotations.
         self.type_pass(func);
+    }
+
+    /// Build MIR for file-level (top-level) statements. Like `build_mir` but
+    /// the file has no `Function`: its globals act as locals, there are no
+    /// parameters or free vars, and the body is the file's statements.
+    fn build_file_mir(&mut self, stmts: &'a [&'a crate::syntax::Stmt<'a>]) {
+        // Set up LOCAL_RETURN.
+        self.locals.push(LocalDef { name: None, static_type: StaticType::any(), predeclared: false });
+
+        // The file's globals act as locals (scope Global is treated like Local
+        // for MIR purposes — see `place()` / `local()`).
+        for global in self.module.globals.iter() {
+            let b = self.module.binding(global);
+            if let Some(id) = b.first.as_ref() {
+                let scope = b.get_scope();
+                let local = self.create_local(id, scope, None);
+                if scope == Scope::Cell {
+                    self.push_instr(Instruction::MakeCell(local));
+                }
+            }
+        }
+
+        for stmt in stmts {
+            self.stmt(stmt);
+        }
+
+        // No type_pass: file-level code has no annotations.
     }
 
     /// Typing pass: assign StaticType to each LocalDef based on type annotations.

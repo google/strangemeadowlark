@@ -284,6 +284,23 @@ pub fn compile(
     Ok(CompiledModule { wasm: module.finish(), strings: strings.finish() })
 }
 
+/// Compile a file's top-level statements to a WASM module exporting `run_load`.
+///
+/// Unlike [`compile`], which compiles a single named function, this compiles
+/// the file scope (built via [`Lowered::build_file`]). The resulting module
+/// exports a zero-argument `run_load` function that executes the top-level
+/// statements — rule calls become `call_builtin` host calls.
+///
+/// `main_func_index` is a sentinel (the file has no resolver function index);
+/// it is only used to key the main `FuncInfo` entry. Use 0.
+pub fn compile_file(
+    lowered: &Lowered<'_>,
+    main_func_index: usize,
+) -> Result<CompiledModule> {
+    // The file-level function has no parameters.
+    compile("run_load", lowered, main_func_index, &[])
+}
+
 fn emit_imports(imports: &mut ImportSection) {
     let names = [
         ("const_i64", TY_CONST_I64), ("const_f64", TY_CONST_F64),
@@ -809,14 +826,28 @@ fn pack_args(
     starstar: Option<Local>,
     ctx: &mut EmitCtx<'_>,
 ) -> Result<()> {
-    ensure!(kwargs.is_empty(), "M1c: keyword args not yet supported in uniform calls");
-    ensure!(starred.is_none(), "M1c: *args not yet supported in uniform calls");
-    ensure!(starstar.is_none(), "M1c: **kwargs not yet supported in uniform calls");
+    ensure!(starred.is_none(), "keyword/star args not yet supported in uniform calls");
+    ensure!(starstar.is_none(), "**kwargs not yet supported in uniform calls");
     func.instruction(&Wasm::I32Const(compound_kinds::TUPLE));
     func.instruction(&Wasm::Call(IMP_COMPOUND_BEGIN));
+    // Positional args.
     for a in args {
         func.instruction(&Wasm::LocalGet(ctx.wasm_local(a.index())));
         func.instruction(&Wasm::Call(IMP_COMPOUND_PUSH));
+    }
+    // Keyword args: pack each as a (name_str, value) sub-tuple.
+    for (name, val) in kwargs {
+        // Inner tuple: (name_str, value)
+        func.instruction(&Wasm::I32Const(compound_kinds::TUPLE));
+        func.instruction(&Wasm::Call(IMP_COMPOUND_BEGIN));
+        let name_id = ctx.intern_str(name);
+        func.instruction(&Wasm::I32Const(name_id as i32));
+        func.instruction(&Wasm::Call(IMP_CONST_STR));
+        func.instruction(&Wasm::Call(IMP_COMPOUND_PUSH));
+        func.instruction(&Wasm::LocalGet(ctx.wasm_local(val.index())));
+        func.instruction(&Wasm::Call(IMP_COMPOUND_PUSH));
+        func.instruction(&Wasm::Call(IMP_COMPOUND_END));
+        func.instruction(&Wasm::Call(IMP_COMPOUND_PUSH)); // push sub-tuple into outer
     }
     func.instruction(&Wasm::Call(IMP_COMPOUND_END));
     Ok(())
@@ -1162,11 +1193,18 @@ fn check_function_assignment(lowered: &Lowered<'_>, fi: &FuncInfo, errors: &mut 
         .unwrap_or(0);
     let n_locals = max_local + 1;
 
-    // Pre-assigned at entry: return slot (0) + parameters (1..=n_params).
-    let initial: HashSet<usize> = std::iter::once(0usize)
+    // Pre-assigned at entry: return slot (0) + parameters (1..=n_params)
+    // + any predeclared/universal locals (provided externally).
+    let mut initial: HashSet<usize> = std::iter::once(0usize)
         .chain(1..=n_params)
         .filter(|&i| i < n_locals)
         .collect();
+    for (rel, ld) in lowered.locals().iter().enumerate() {
+        // rel is frame-relative (matches MIR local indices).
+        if ld.predeclared && rel < n_locals {
+            initial.insert(rel);
+        }
+    }
     let top: HashSet<usize> = (0..n_locals).collect();
 
     // Predecessors (restricted to this function's blocks).
