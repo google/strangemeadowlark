@@ -168,6 +168,9 @@ fn build_linker(engine: &Engine) -> Result<Linker<Host>> {
     linker.func_wrap("env","const_func_ref", |mut c: wasmtime::Caller<'_, Host>, idx: i32| -> Result<Option<Rooted<ExternRef>>> {
         ref_of(&mut c, Value::FuncRef(idx as usize))
     })?;
+    linker.func_wrap("env","host_call", |mut c: wasmtime::Caller<'_, Host>, _m: i32, _a: Option<Rooted<ExternRef>>| -> Result<Option<Rooted<ExternRef>>> {
+        ref_of(&mut c, Value::None)
+    })?;
     Ok(linker)
 }
 

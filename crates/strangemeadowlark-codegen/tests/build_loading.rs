@@ -217,6 +217,11 @@ fn build_linker(engine: &Engine) -> Result<Linker<BuildHost>> {
         ref_of(&mut c, r)
     })?;
 
+    // host_call (not used in loading, but required by the module).
+    linker.func_wrap("env", "host_call", |mut c: wasmtime::Caller<'_, BuildHost>, _m: i32, _a: Option<Rooted<ExternRef>>| -> Result<Option<Rooted<ExternRef>>> {
+        ref_of(&mut c, SmValue::None)
+    })?;
+
     Ok(linker)
 }
 

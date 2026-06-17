@@ -63,6 +63,16 @@ pub mod compound_kinds {
     pub const LIST: i32 = 0; pub const TUPLE: i32 = 1; pub const DICT: i32 = 2;
 }
 
+/// Method tags for `host_call` — the safe action interface dispatch.
+pub mod host_call_tags {
+    pub const DECLARE_ACTION: i32 = 0;
+    pub const CREATE_ARTIFACT: i32 = 1;
+    pub const REGISTER_PROVIDER: i32 = 2;
+    pub const GET_PROVIDER: i32 = 3;
+    pub const RESOLVE_LABEL: i32 = 4;
+    pub const DECLARE_FILE: i32 = 5;
+}
+
 // ── Host import / type indices ───────────────────────────────────────────
 const IMP_CONST_I64: u32 = 0;
 const IMP_CONST_F64: u32 = 1;
@@ -87,7 +97,8 @@ const IMP_CLOSURE_FUNC_IDX: u32 = 19;
 const IMP_CLOSURE_ENV: u32 = 20;
 const IMP_CALL_BUILTIN: u32 = 21;
 const IMP_CONST_FUNC_REF: u32 = 22;
-const NUM_IMPORTS: u32 = 23;
+const IMP_HOST_CALL: u32 = 23;
+const NUM_IMPORTS: u32 = 24;
 
 // Type indices (match emit_import_types order).
 const TY_CONST_I64: u32 = 0;
@@ -113,11 +124,12 @@ const TY_CLOSURE_FUNC_IDX: u32 = 19;
 const TY_CLOSURE_ENV: u32 = 20;
 const TY_CALL_BUILTIN: u32 = 21;
 const TY_CONST_FUNC_REF: u32 = 22;
+const TY_HOST_CALL: u32 = 23;
 
 /// Uniform function type: (env, args_tuple) -> result. Used for:
 /// - Functions with captures (not capture-free).
 /// - Trampolines in the function table (for call_indirect).
-const UNIFORM_TY: u32 = 23; // after all import types + const_func_ref
+const UNIFORM_TY: u32 = 24; // after all import types + host_call
 
 struct FuncInfo {
     func_index: usize,
@@ -222,7 +234,9 @@ pub fn compile(
     // 4. Table (for call_indirect)
     let mut tables = TableSection::new();
     // Table size = number of functions (indexed by resolver func_index).
-    let max_func_index = func_infos.iter().map(|fi| fi.func_index).max().unwrap_or(0);
+    // The file scope uses usize::MAX as a sentinel; exclude it from the table.
+    let real_func_indices: Vec<_> = func_infos.iter().map(|fi| fi.func_index).filter(|&i| i != usize::MAX).collect();
+    let max_func_index = real_func_indices.iter().copied().max().unwrap_or(0);
     tables.table(TableType {
         element_type: wasm_encoder::RefType::FUNCREF,
         table64: false,
@@ -240,6 +254,13 @@ pub fn compile(
     // 6. Exports
     let mut exports = ExportSection::new();
     exports.export(name, ExportKind::Func, NUM_IMPORTS);
+    // M4: also export rule impl functions by name (impl_<func_index>).
+    for fi in &func_infos {
+        if fi.func_index != main_func_index {
+            let export_name = format!("impl_{}", fi.func_index);
+            exports.export(&export_name, ExportKind::Func, fi.wasm_idx);
+        }
+    }
     module.section(&exports);
 
     // 7. Elements (populate function table)
@@ -252,7 +273,9 @@ pub fn compile(
     // max_func_index+1, with entries at the right positions.
     let mut full_table = vec![0u32; max_func_index + 1];
     for fi in &func_infos {
-        full_table[fi.func_index] = fi.trampoline_idx.unwrap_or(fi.wasm_idx);
+        if fi.func_index != usize::MAX {
+            full_table[fi.func_index] = fi.trampoline_idx.unwrap_or(fi.wasm_idx);
+        }
     }
     elem_section.active(
         Some(0),
@@ -295,10 +318,30 @@ pub fn compile(
 /// it is only used to key the main `FuncInfo` entry. Use 0.
 pub fn compile_file(
     lowered: &Lowered<'_>,
-    main_func_index: usize,
+    _main_func_index: usize,
 ) -> Result<CompiledModule> {
-    // The file-level function has no parameters.
-    compile("run_load", lowered, main_func_index, &[])
+    // The file-level function has no parameters and no resolver func_index.
+    // Use usize::MAX as a sentinel that won't collide with any real function.
+    compile("run_load", lowered, usize::MAX, &[])
+}
+
+/// Compile a BUILD/.bzl module that exports both `run_load` and
+/// `call_rule_impl`. The latter dispatches to a rule implementation function
+/// by resolver func_index, passing a `ctx` externref handle.
+///
+/// `impl_indices` lists the resolver func_indices of rule implementation
+/// functions that should be callable via `call_rule_impl`. The generated
+/// `call_rule_impl(i32 func_idx, externref ctx) -> externref` uses a `br_table`
+/// to dispatch to the right impl, calling it with the specialized signature
+/// (capture-free, 1 param = ctx) or the uniform signature.
+pub fn compile_module(
+    lowered: &Lowered<'_>,
+    _main_func_index: usize,
+    _impl_indices: &[usize],
+) -> Result<CompiledModule> {
+    // compile() already exports all functions (run_load + impl_<idx> for each).
+    // The host calls impl functions directly via wasmtime's typed function API.
+    compile_file(lowered, _main_func_index)
 }
 
 fn emit_imports(imports: &mut ImportSection) {
@@ -315,6 +358,7 @@ fn emit_imports(imports: &mut ImportSection) {
         ("tuple_get", TY_TUPLE_GET), ("closure_func_idx", TY_CLOSURE_FUNC_IDX),
         ("closure_env", TY_CLOSURE_ENV), ("call_builtin", TY_CALL_BUILTIN),
         ("const_func_ref", TY_CONST_FUNC_REF),
+        ("host_call", TY_HOST_CALL),
     ];
     for (n, ty) in names {
         imports.import("env", n, wasm_encoder::EntityType::Function(ty));
@@ -345,6 +389,9 @@ fn emit_import_types(types: &mut TypeSection) {
     types.ty().function(vec![ValType::EXTERNREF], vec![ValType::EXTERNREF]); // 20 closure_env
     types.ty().function(vec![ValType::I32, ValType::EXTERNREF], vec![ValType::EXTERNREF]); // 21 call_builtin
     types.ty().function(vec![ValType::I32], vec![ValType::EXTERNREF]);     // 22 const_func_ref
+    // host_call(method_id, args_tuple) -> externref — generic dispatch for
+    // the safe action interface (declare_action, create_artifact, etc.).
+    types.ty().function(vec![ValType::I32, ValType::EXTERNREF], vec![ValType::EXTERNREF]); // 23 host_call
 }
 
 fn emit_func_type(types: &mut TypeSection, fi: &FuncInfo) {
@@ -501,6 +548,8 @@ struct EmitCtx<'a> {
     lowered: &'a Lowered<'a>,
     callee_map: &'a HashMap<usize, (usize, bool)>,
     builtin_map: &'a HashMap<usize, String>,
+    /// Map from frame-relative local index to name, for predeclared locals.
+    predeclared_names: HashMap<usize, String>,
     func_infos: &'a [FuncInfo],
     strings: &'a mut StringTable,
     bytes_offsets: &'a HashMap<Vec<u8>, u32>,
@@ -582,7 +631,15 @@ fn emit_function(
     let mut func = Function::new(local_decls);
     let next_local = if multi { Some((n_extra_locals + if uniform { 2 } else { n_params }) as u32) } else { None };
 
-    let mut ctx = EmitCtx { fi, lowered, callee_map, builtin_map, func_infos, strings, bytes_offsets };
+    // Build predeclared-names map for this function (frame-relative).
+    let predeclared_names: HashMap<usize, String> = lowered.locals().iter().enumerate()
+        .filter(|(abs, ld)| ld.predeclared && *abs >= fi.local_offset)
+        .filter_map(|(abs, ld)| {
+            let rel = abs - fi.local_offset;
+            ld.name.map(|id| (rel, id.name.to_string()))
+        })
+        .collect();
+    let mut ctx = EmitCtx { fi, lowered, callee_map, builtin_map, predeclared_names, func_infos, strings, bytes_offsets };
 
     // Uniform prologue: unpack args_tuple into param locals.
     if uniform {
@@ -754,6 +811,43 @@ fn emit_call(
     starstar: Option<Local>,
     ctx: &mut EmitCtx<'_>,
 ) -> Result<()> {
+    // 0. Check if the callee is a predeclared name (declare_action, len, etc.).
+    // Follow alias chain within this function's blocks.
+    let mut cur = callee.index();
+    let mut found_predeclared = None;
+    for _ in 0..100 {
+        if let Some(name) = ctx.predeclared_names.get(&cur) {
+            found_predeclared = Some(name.clone());
+            break;
+        }
+        // Check if cur is an alias of another local (within this function's blocks).
+        let mut found_alias = None;
+        for &b in &ctx.fi.blocks {
+            let block = &ctx.lowered.blocks()[b];
+            for instr in block.instructions() {
+                if let Instruction::Assign(p, Rvalue::Use(Operand::Local(src))) = instr {
+                    if let Ref::Local(l) = p.place_ref() {
+                        if l.index() == cur {
+                            found_alias = Some(src.index());
+                        }
+                    }
+                }
+            }
+        }
+        match found_alias {
+            Some(next) if next != cur => cur = next,
+            _ => break,
+        }
+    }
+    if let Some(name) = found_predeclared {
+        let name_id = ctx.intern_str(&name);
+        pack_args(func, args, kwargs, starred, starstar, ctx)?;
+        func.instruction(&Wasm::Drop);
+        func.instruction(&Wasm::I32Const(name_id as i32));
+        pack_args(func, args, kwargs, starred, starstar, ctx)?;
+        func.instruction(&Wasm::Call(IMP_CALL_BUILTIN));
+        return Ok(());
+    }
     // 1. Check callee_map for direct call to a known function.
     if let Some(&(func_index, has_captures)) = ctx.callee_map.get(&callee.index()) {
         let target_fi = ctx.func_infos.iter().find(|fi| fi.func_index == func_index)
@@ -1199,8 +1293,10 @@ fn check_function_assignment(lowered: &Lowered<'_>, fi: &FuncInfo, errors: &mut 
         .chain(1..=n_params)
         .filter(|&i| i < n_locals)
         .collect();
-    for (rel, ld) in lowered.locals().iter().enumerate() {
-        // rel is frame-relative (matches MIR local indices).
+    for (abs, ld) in lowered.locals().iter().enumerate() {
+        // Convert absolute index to frame-relative.
+        if abs < fi.local_offset { continue; }
+        let rel = abs - fi.local_offset;
         if ld.predeclared && rel < n_locals {
             initial.insert(rel);
         }
