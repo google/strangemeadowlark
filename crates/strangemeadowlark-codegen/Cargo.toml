@@ -16,4 +16,6 @@ anyhow.workspace = true
 wasmparser.workspace = true
 wasmtime = "41"
 mangle-common.workspace = true
+mangle-ast.workspace = true
+mangle-driver.workspace = true
 mangle-interpreter.workspace = true
