@@ -142,10 +142,10 @@ pub enum Instruction {
 pub enum Terminator {
     Call {
         func: Local,
-        args: Box<[Local]>,           // positional argument values
+        args: Box<[Local]>,             // positional argument values
         kwargs: Box<[(String, Local)]>, // keyword argument name-value pairs
-        starred_arg: Option<Local>,    // *args at call site: an iterable to unpack
-        starstar_arg: Option<Local>,   // **kwargs at call site: a dict to unpack
+        starred_arg: Option<Local>,     // *args at call site: an iterable to unpack
+        starstar_arg: Option<Local>,    // **kwargs at call site: a dict to unpack
         destination: Local,
         target: Block,
     },
@@ -361,28 +361,44 @@ impl FuncDescriptor {
     }
 
     fn num_positional_params(&self) -> usize {
-        self.params.iter().take_while(|p| matches!(p, ParamKind::Positional { .. } | ParamKind::Optional { .. })).count()
+        self.params
+            .iter()
+            .take_while(|p| matches!(p, ParamKind::Positional { .. } | ParamKind::Optional { .. }))
+            .count()
     }
 
     fn has_varargs(&self) -> bool {
-        self.params.iter().any(|p| matches!(p, ParamKind::VarArgs { .. }))
+        self.params
+            .iter()
+            .any(|p| matches!(p, ParamKind::VarArgs { .. }))
     }
 
     fn has_kwargs(&self) -> bool {
-        self.params.iter().any(|p| matches!(p, ParamKind::KwArgs { .. }))
+        self.params
+            .iter()
+            .any(|p| matches!(p, ParamKind::KwArgs { .. }))
     }
 
     /// Returns the number of required positional parameters.
     fn num_required_params(&self) -> usize {
-        self.params.iter().take_while(|p| matches!(p, ParamKind::Positional { .. })).count()
+        self.params
+            .iter()
+            .take_while(|p| matches!(p, ParamKind::Positional { .. }))
+            .count()
     }
 
     fn varargs_local(&self) -> Option<usize> {
-        self.params.iter().position(|p| matches!(p, ParamKind::VarArgs { .. })).map(|i| i + 1) // +1 for LOCAL_RETURN
+        self.params
+            .iter()
+            .position(|p| matches!(p, ParamKind::VarArgs { .. }))
+            .map(|i| i + 1) // +1 for LOCAL_RETURN
     }
 
     fn kwargs_local(&self) -> Option<usize> {
-        self.params.iter().position(|p| matches!(p, ParamKind::KwArgs { .. })).map(|i| i + 1) // +1 for LOCAL_RETURN
+        self.params
+            .iter()
+            .position(|p| matches!(p, ParamKind::KwArgs { .. }))
+            .map(|i| i + 1) // +1 for LOCAL_RETURN
     }
 
     fn kwonly_names(&self) -> Vec<(String, usize)> {
@@ -390,7 +406,9 @@ impl FuncDescriptor {
             .iter()
             .enumerate()
             .filter_map(|(i, p)| match p {
-                ParamKind::KeywordOnly { name } | ParamKind::KeywordOnlyOptional { name, .. } => Some((name.clone(), i + 1)),
+                ParamKind::KeywordOnly { name } | ParamKind::KeywordOnlyOptional { name, .. } => {
+                    Some((name.clone(), i + 1))
+                }
                 _ => None,
             })
             .collect()
@@ -480,7 +498,10 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                 Operand::Constant(Value::Bytes(v.into_boxed_slice()))
             }
             ExprData::Ident(x) => {
-                let bindx = x.binding.borrow().unwrap_or_else(|| panic!("ident '{}' has no binding", x.name));
+                let bindx = x
+                    .binding
+                    .borrow()
+                    .unwrap_or_else(|| panic!("ident '{}' has no binding", x.name));
                 let bind = self.module.binding(bindx);
                 match bind.get_scope() {
                     Scope::Local => Operand::Local(self.local(x)),
@@ -598,7 +619,7 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                     ));
                 }
 
-                self.lower_comprehension_clauses(body, *clauses, 0, result_local, *curly);
+                self.lower_comprehension_clauses(body, clauses, 0, result_local, *curly);
 
                 Rvalue::Use(Operand::Local(result_local))
             }
@@ -619,26 +640,28 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
             if curly {
                 // Dict comprehension: body is a DictEntry { key, value }
                 if let ExprData::DictEntry { key, value, .. } = &body.data {
-                    let key_val = self.operand(*key);
-                    let val_val = self.operand(*value);
+                    let key_val = self.operand(key);
+                    let val_val = self.operand(value);
                     let tmp = self.create_tmp();
                     self.push_instr(Instruction::Assign(
                         Place::from_local(tmp),
-                        Rvalue::BinaryOp(
-                            BinOp::DictInsert,
-                            Operand::Local(result_local),
-                            key_val,
-                        ),
+                        Rvalue::BinaryOp(BinOp::DictInsert, Operand::Local(result_local), key_val),
                     ));
                     // For simplicity, use a two-step approach
                     // We'll use IndexSet for dict insert
                     let key_tmp = self.create_tmp();
                     let val_tmp = self.create_tmp();
                     // Re-evaluate operands into temps
-                    let key_val2 = self.operand(*key);
-                    self.push_instr(Instruction::Assign(Place::from_local(key_tmp), Rvalue::Use(key_val2)));
-                    let val_val2 = self.operand(*value);
-                    self.push_instr(Instruction::Assign(Place::from_local(val_tmp), Rvalue::Use(val_val2)));
+                    let key_val2 = self.operand(key);
+                    self.push_instr(Instruction::Assign(
+                        Place::from_local(key_tmp),
+                        Rvalue::Use(key_val2),
+                    ));
+                    let val_val2 = self.operand(value);
+                    self.push_instr(Instruction::Assign(
+                        Place::from_local(val_tmp),
+                        Rvalue::Use(val_val2),
+                    ));
                     // result[key] = value (via IndexSet)
                     self.push_instr(Instruction::Assign(
                         Place {
@@ -651,11 +674,8 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
             } else {
                 // List comprehension: result = result + [body]
                 let body_tmp = self.create_tmp();
-                let body_rv = self.rvalue(*body);
-                self.push_instr(Instruction::Assign(
-                    Place::from_local(body_tmp),
-                    body_rv,
-                ));
+                let body_rv = self.rvalue(body);
+                self.push_instr(Instruction::Assign(Place::from_local(body_tmp), body_rv));
                 let elem_tmp = self.create_tmp();
                 self.push_instr(Instruction::Assign(
                     Place::from_local(elem_tmp),
@@ -682,7 +702,7 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
 
                 // Compute the iterable
                 let seq_local = self.create_tmp();
-                let seq_rv = self.rvalue(*x);
+                let seq_rv = self.rvalue(x);
                 self.push_instr(Instruction::Assign(Place::from_local(seq_local), seq_rv));
 
                 // Compute length once before the loop
@@ -732,7 +752,10 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                 match &vars.data {
                     ExprData::Ident(_) => {
                         let place = self.place(vars);
-                        self.push_instr(Instruction::Assign(place, Rvalue::Use(Operand::Local(elem_local))));
+                        self.push_instr(Instruction::Assign(
+                            place,
+                            Rvalue::Use(Operand::Local(elem_local)),
+                        ));
                     }
                     ExprData::TupleExpr { list, .. } => {
                         for (i, var) in list.iter().enumerate() {
@@ -746,14 +769,23 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                                     Operand::Constant(Value::Int(i as i64 + 1)),
                                 ),
                             ));
-                            self.push_instr(Instruction::Assign(place, Rvalue::Use(Operand::Local(tmp))));
+                            self.push_instr(Instruction::Assign(
+                                place,
+                                Rvalue::Use(Operand::Local(tmp)),
+                            ));
                         }
                     }
                     _ => {}
                 }
 
                 // Process inner clauses
-                self.lower_comprehension_clauses(body, clauses, clause_idx + 1, result_local, curly);
+                self.lower_comprehension_clauses(
+                    body,
+                    clauses,
+                    clause_idx + 1,
+                    result_local,
+                    curly,
+                );
 
                 // Increment index and jump back
                 self.push_instr(Instruction::Assign(
@@ -773,7 +805,7 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                 let else_b = self.create_block();
                 let merge_b = self.create_block();
 
-                let cond_val = self.operand(*cond);
+                let cond_val = self.operand(cond);
                 let cond_tmp = self.create_tmp();
                 self.push_instr(Instruction::Assign(
                     Place::from_local(cond_tmp),
@@ -790,7 +822,13 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                 });
 
                 self.current = then_b;
-                self.lower_comprehension_clauses(body, clauses, clause_idx + 1, result_local, curly);
+                self.lower_comprehension_clauses(
+                    body,
+                    clauses,
+                    clause_idx + 1,
+                    result_local,
+                    curly,
+                );
                 self.terminate(Terminator::Jump(merge_b));
 
                 self.current = else_b;
@@ -904,39 +942,72 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                 for arg in args.iter() {
                     match &arg.data {
                         // keyword arg: name = expr (BinaryExpr with Eq)
-                        ExprData::BinaryExpr { op: Token::Eq, x, y, .. } => {
+                        ExprData::BinaryExpr {
+                            op: Token::Eq,
+                            x,
+                            y,
+                            ..
+                        } => {
                             let name = match &x.data {
                                 ExprData::Ident(id) => id.name.to_string(),
                                 _ => continue, // shouldn't happen in well-formed code
                             };
                             // Lower only the value (right-hand side), not the name
                             let argtmp = self.create_tmp();
-                            let arg_rvalue = self.rvalue(*y);
-                            self.push_instr(Instruction::Assign(Place::from_local(argtmp), arg_rvalue));
+                            let arg_rvalue = self.rvalue(y);
+                            self.push_instr(Instruction::Assign(
+                                Place::from_local(argtmp),
+                                arg_rvalue,
+                            ));
                             kw_locals.push((name, argtmp));
                         }
                         // *args at call site: UnaryExpr { Star, ... }
-                        ExprData::UnaryExpr { op: Token::Star, x: Some(x_expr), .. } => {
+                        ExprData::UnaryExpr {
+                            op: Token::Star,
+                            x: Some(x_expr),
+                            ..
+                        } => {
                             let argtmp = self.create_tmp();
-                            let arg_rvalue = self.rvalue(*x_expr);
-                            self.push_instr(Instruction::Assign(Place::from_local(argtmp), arg_rvalue));
+                            let arg_rvalue = self.rvalue(x_expr);
+                            self.push_instr(Instruction::Assign(
+                                Place::from_local(argtmp),
+                                arg_rvalue,
+                            ));
                             starred_arg = Some(argtmp);
                         }
                         // **kwargs at call site: UnaryExpr { StarStar, ... }
-                        ExprData::UnaryExpr { op: Token::StarStar, x: Some(x_expr), .. } => {
+                        ExprData::UnaryExpr {
+                            op: Token::StarStar,
+                            x: Some(x_expr),
+                            ..
+                        } => {
                             let argtmp = self.create_tmp();
-                            let arg_rvalue = self.rvalue(*x_expr);
-                            self.push_instr(Instruction::Assign(Place::from_local(argtmp), arg_rvalue));
+                            let arg_rvalue = self.rvalue(x_expr);
+                            self.push_instr(Instruction::Assign(
+                                Place::from_local(argtmp),
+                                arg_rvalue,
+                            ));
                             starstar_arg = Some(argtmp);
                         }
                         // Bare * at call site (shouldn't happen, but handle gracefully)
-                        ExprData::UnaryExpr { op: Token::Star, x: None, .. } => {}
-                        ExprData::UnaryExpr { op: Token::StarStar, x: None, .. } => {}
+                        ExprData::UnaryExpr {
+                            op: Token::Star,
+                            x: None,
+                            ..
+                        } => {}
+                        ExprData::UnaryExpr {
+                            op: Token::StarStar,
+                            x: None,
+                            ..
+                        } => {}
                         // Regular positional arg
                         _ => {
                             let argtmp = self.create_tmp();
                             let arg_rvalue = self.rvalue(arg);
-                            self.push_instr(Instruction::Assign(Place::from_local(argtmp), arg_rvalue));
+                            self.push_instr(Instruction::Assign(
+                                Place::from_local(argtmp),
+                                arg_rvalue,
+                            ));
                             pos_locals.push(argtmp);
                         }
                     }
@@ -962,7 +1033,7 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                 ..
             } => {
                 let result = self.create_tmp();
-                let cond_val = self.operand(*cond);
+                let cond_val = self.operand(cond);
                 let cond_tmp = self.create_tmp();
                 self.push_instr(Instruction::Assign(
                     Place::from_local(cond_tmp),
@@ -984,12 +1055,12 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                 });
 
                 self.current = then_b;
-                let then_val = self.rvalue(*then_arm);
+                let then_val = self.rvalue(then_arm);
                 self.push_instr(Instruction::Assign(Place::from_local(result), then_val));
                 self.terminate(Terminator::Jump(tail));
 
                 self.current = else_b;
-                let else_val = self.rvalue(*else_arm);
+                let else_val = self.rvalue(else_arm);
                 self.push_instr(Instruction::Assign(Place::from_local(result), else_val));
                 self.terminate(Terminator::Jump(tail));
 
@@ -998,31 +1069,43 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
             }
             ExprData::DictEntry { key, value, .. } => {
                 // Should only appear inside a dict literal or comprehension
-                let k = self.operand(*key);
-                let v = self.operand(*value);
+                let k = self.operand(key);
+                let v = self.operand(value);
                 let k_tmp = self.create_tmp();
                 let v_tmp = self.create_tmp();
-                self.push_instr(Instruction::Assign(Place::from_local(k_tmp), Rvalue::Use(k)));
-                self.push_instr(Instruction::Assign(Place::from_local(v_tmp), Rvalue::Use(v)));
+                self.push_instr(Instruction::Assign(
+                    Place::from_local(k_tmp),
+                    Rvalue::Use(k),
+                ));
+                self.push_instr(Instruction::Assign(
+                    Place::from_local(v_tmp),
+                    Rvalue::Use(v),
+                ));
                 Rvalue::Dict(Box::new([(k_tmp, v_tmp)]))
             }
             ExprData::DictExpr { list, .. } => {
                 let mut entries = vec![];
                 for entry in list.iter() {
                     if let ExprData::DictEntry { key, value, .. } = &entry.data {
-                        let k = self.operand(*key);
-                        let v = self.operand(*value);
+                        let k = self.operand(key);
+                        let v = self.operand(value);
                         let k_tmp = self.create_tmp();
                         let v_tmp = self.create_tmp();
-                        self.push_instr(Instruction::Assign(Place::from_local(k_tmp), Rvalue::Use(k)));
-                        self.push_instr(Instruction::Assign(Place::from_local(v_tmp), Rvalue::Use(v)));
+                        self.push_instr(Instruction::Assign(
+                            Place::from_local(k_tmp),
+                            Rvalue::Use(k),
+                        ));
+                        self.push_instr(Instruction::Assign(
+                            Place::from_local(v_tmp),
+                            Rvalue::Use(v),
+                        ));
                         entries.push((k_tmp, v_tmp));
                     }
                 }
                 Rvalue::Dict(entries.into_boxed_slice())
             }
             ExprData::DotExpr { x, name, .. } => {
-                let obj = self.operand(*x);
+                let obj = self.operand(x);
                 Rvalue::FieldGet(obj, name.name.to_string())
             }
             ExprData::Ident(_) => {
@@ -1030,8 +1113,8 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                 Rvalue::Use(Operand::from_place(&place))
             }
             ExprData::IndexExpr { x, y, .. } => {
-                let obj = self.operand(*x);
-                let idx = self.operand(*y);
+                let obj = self.operand(x);
+                let idx = self.operand(y);
                 Rvalue::IndexGet(obj, idx)
             }
             ExprData::LambdaExpr {
@@ -1112,9 +1195,11 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                 Rvalue::List(locals.into_boxed_slice())
             }
             ExprData::Literal { .. } => Rvalue::Use(self.operand(expr)),
-            ExprData::ParenExpr { x, .. } => self.rvalue(*x),
-            ExprData::SliceExpr { x, lo, hi, step, .. } => {
-                let obj = self.operand(*x);
+            ExprData::ParenExpr { x, .. } => self.rvalue(x),
+            ExprData::SliceExpr {
+                x, lo, hi, step, ..
+            } => {
+                let obj = self.operand(x);
                 let lo_op = lo.map(|e| self.operand(e));
                 let hi_op = hi.map(|e| self.operand(e));
                 let step_op = step.map(|e| self.operand(e));
@@ -1141,9 +1226,8 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                     None => return Rvalue::Use(Operand::Constant(Value::None)),
                 };
                 let operand = self.operand(x);
-                let un_op = UnOp::from_token(op).unwrap_or_else(|| {
-                    panic!("unsupported unary op: {op:?}")
-                });
+                let un_op =
+                    UnOp::from_token(op).unwrap_or_else(|| panic!("unsupported unary op: {op:?}"));
                 Rvalue::UnaryOp(un_op, operand)
             }
             ExprData::TypedParam { name, default, .. } => {
@@ -1151,7 +1235,7 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                 // If there's a default value, lower it; otherwise this shouldn't
                 // appear as a standalone rvalue.
                 match default {
-                    Some(d) => self.rvalue(*d),
+                    Some(d) => self.rvalue(d),
                     None => Rvalue::Use(Operand::Constant(Value::None)),
                 }
             }
@@ -1202,7 +1286,11 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
         cell: Option<BindingIndex>,
     ) -> Local {
         let n = self.locals.len();
-        let local = LocalDef { name: Some(id), static_type: StaticType::any(), predeclared: false };
+        let local = LocalDef {
+            name: Some(id),
+            static_type: StaticType::any(),
+            predeclared: false,
+        };
         self.locals.push(local);
         Local(n as _)
     }
@@ -1265,18 +1353,33 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
             match &param.data {
                 ExprData::Ident(id) => {
                     if seen_star {
-                        params.push(ParamKind::KeywordOnly { name: id.name.to_string() });
+                        params.push(ParamKind::KeywordOnly {
+                            name: id.name.to_string(),
+                        });
                     } else {
-                        params.push(ParamKind::Positional { name: id.name.to_string() });
+                        params.push(ParamKind::Positional {
+                            name: id.name.to_string(),
+                        });
                     }
                 }
-                ExprData::BinaryExpr { x, op: Token::Eq, y, .. } => {
+                ExprData::BinaryExpr {
+                    x,
+                    op: Token::Eq,
+                    y,
+                    ..
+                } => {
                     if let ExprData::Ident(id) = &x.data {
                         let default = Self::const_default(y);
                         if seen_star {
-                            params.push(ParamKind::KeywordOnlyOptional { name: id.name.to_string(), default });
+                            params.push(ParamKind::KeywordOnlyOptional {
+                                name: id.name.to_string(),
+                                default,
+                            });
                         } else {
-                            params.push(ParamKind::Optional { name: id.name.to_string(), default });
+                            params.push(ParamKind::Optional {
+                                name: id.name.to_string(),
+                                default,
+                            });
                         }
                     }
                 }
@@ -1284,27 +1387,42 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                     if *op == Token::Star {
                         seen_star = true;
                         if let Some(ExprData::Ident(id)) = x.as_ref().map(|e| &e.data) {
-                            params.push(ParamKind::VarArgs { name: id.name.to_string() });
+                            params.push(ParamKind::VarArgs {
+                                name: id.name.to_string(),
+                            });
                         }
                         // bare * has no local, skip
                     } else if *op == Token::StarStar
-                        && let Some(ExprData::Ident(id)) = x.as_ref().map(|e| &e.data) {
-                            params.push(ParamKind::KwArgs { name: id.name.to_string() });
+                        && let Some(ExprData::Ident(id)) = x.as_ref().map(|e| &e.data)
+                    {
+                        params.push(ParamKind::KwArgs {
+                            name: id.name.to_string(),
+                        });
                     }
                 }
                 ExprData::TypedParam { name, default, .. } => {
                     if seen_star {
                         if let Some(dflt_expr) = default {
                             let default = Self::const_default(dflt_expr);
-                            params.push(ParamKind::KeywordOnlyOptional { name: name.name.to_string(), default });
+                            params.push(ParamKind::KeywordOnlyOptional {
+                                name: name.name.to_string(),
+                                default,
+                            });
                         } else {
-                            params.push(ParamKind::KeywordOnly { name: name.name.to_string() });
+                            params.push(ParamKind::KeywordOnly {
+                                name: name.name.to_string(),
+                            });
                         }
                     } else if let Some(dflt_expr) = default {
                         let default = Self::const_default(dflt_expr);
-                        params.push(ParamKind::Optional { name: name.name.to_string(), default });
+                        params.push(ParamKind::Optional {
+                            name: name.name.to_string(),
+                            default,
+                        });
                     } else {
-                        params.push(ParamKind::Positional { name: name.name.to_string() });
+                        params.push(ParamKind::Positional {
+                            name: name.name.to_string(),
+                        });
                     }
                 }
                 _ => {}
@@ -1356,7 +1474,11 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
         }
 
         // Set up LOCAL_RETURN.
-        self.locals.push(LocalDef { name: None, static_type: StaticType::any(), predeclared: false });
+        self.locals.push(LocalDef {
+            name: None,
+            static_type: StaticType::any(),
+            predeclared: false,
+        });
 
         for local in func.locals.borrow().iter() {
             let b = self.module.binding(local);
@@ -1390,7 +1512,11 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
     /// parameters or free vars, and the body is the file's statements.
     fn build_file_mir(&mut self, stmts: &'a [&'a crate::syntax::Stmt<'a>]) {
         // Set up LOCAL_RETURN.
-        self.locals.push(LocalDef { name: None, static_type: StaticType::any(), predeclared: false });
+        self.locals.push(LocalDef {
+            name: None,
+            static_type: StaticType::any(),
+            predeclared: false,
+        });
 
         // The file's globals act as locals (scope Global is treated like Local
         // for MIR purposes — see `place()` / `local()`).
@@ -1428,10 +1554,8 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
             if let Some(_binding_idx) = locals.get(param_idx) {
                 let local_index = 1 + param_idx; // +1 for LOCAL_RETURN at index 0
                 let static_type = Self::type_for_param(param_expr);
-                if static_type != StaticType::Any {
-                    if local_index < self.locals.len() {
-                        self.locals[local_index].static_type = static_type;
-                    }
+                if static_type != StaticType::Any && local_index < self.locals.len() {
+                    self.locals[local_index].static_type = static_type;
                 }
             }
         }
@@ -1448,13 +1572,16 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
         match &param.data {
             ExprData::TypedParam { type_ann, .. } => StaticType::from_type_expr(type_ann),
             // *args collects surplus positional arguments into a tuple
-            ExprData::UnaryExpr { op: Token::Star, .. } => {
+            ExprData::UnaryExpr {
+                op: Token::Star, ..
+            } => {
                 StaticType::Tuple(vec![]) // element types unknown
             }
             // **kwargs collects surplus named arguments into dict[str, Any]
-            ExprData::UnaryExpr { op: Token::StarStar, .. } => {
-                StaticType::Dict(Box::new(StaticType::Str), Box::new(StaticType::Any))
-            }
+            ExprData::UnaryExpr {
+                op: Token::StarStar,
+                ..
+            } => StaticType::Dict(Box::new(StaticType::Str), Box::new(StaticType::Any)),
             // Untyped params default to Any
             _ => StaticType::Any,
         }
@@ -1657,7 +1784,10 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                 // Compute the iterable
                 let seq_local = self.create_tmp();
                 let seq_rvalue = self.rvalue(x);
-                self.push_instr(Instruction::Assign(Place::from_local(seq_local), seq_rvalue));
+                self.push_instr(Instruction::Assign(
+                    Place::from_local(seq_local),
+                    seq_rvalue,
+                ));
 
                 // Compute length once before the loop
                 let len_local = self.create_tmp();
@@ -1703,7 +1833,10 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                 match &vars.data {
                     ExprData::Ident(_) => {
                         let place = self.place(vars);
-                        self.push_instr(Instruction::Assign(place, Rvalue::Use(Operand::Local(elem_local))));
+                        self.push_instr(Instruction::Assign(
+                            place,
+                            Rvalue::Use(Operand::Local(elem_local)),
+                        ));
                     }
                     ExprData::TupleExpr { list, .. } => {
                         for (i, var) in list.iter().enumerate() {
@@ -1717,7 +1850,10 @@ impl<'a, 'module> MirBuilder<'a, 'module> {
                                     Operand::Constant(Value::Int(i as i64 + 1)),
                                 ),
                             ));
-                            self.push_instr(Instruction::Assign(place, Rvalue::Use(Operand::Local(tmp))));
+                            self.push_instr(Instruction::Assign(
+                                place,
+                                Rvalue::Use(Operand::Local(tmp)),
+                            ));
                         }
                     }
                     _ => {}
@@ -1965,7 +2101,9 @@ impl<'a> Lowered<'a> {
                             BinOp::Neq => Value::not_equals(&left, &right),
                             BinOp::In => Value::is_in(&right, &left),
                             BinOp::NotIn => Value::not_in(&right, &left),
-                            BinOp::DictInsert => Value::Abort("DictInsert should not be evaluated as binary op".to_string()),
+                            BinOp::DictInsert => Value::Abort(
+                                "DictInsert should not be evaluated as binary op".to_string(),
+                            ),
                             BinOp::TupleGet => match (&left, &right) {
                                 (Value::Tuple(elements), Value::Int(index)) => {
                                     elements[*index as usize].clone()
@@ -1973,7 +2111,11 @@ impl<'a> Lowered<'a> {
                                 (Value::List(elements), Value::Int(index)) => {
                                     elements[*index as usize].clone()
                                 }
-                                _ => Value::Abort(format!("cannot tuple-get on {} with {}", left.type_name(), right.type_name())),
+                                _ => Value::Abort(format!(
+                                    "cannot tuple-get on {} with {}",
+                                    left.type_name(),
+                                    right.type_name()
+                                )),
                             },
                         }
                     }
@@ -2047,29 +2189,24 @@ impl<'a> Lowered<'a> {
                                     }
                                 }
                                 Ref::FreeVar(index) => {
-                                    let cell = &self.frames.last().unwrap().free_vars[*index as usize];
+                                    let cell =
+                                        &self.frames.last().unwrap().free_vars[*index as usize];
                                     *cell.lock().unwrap() = v;
                                 }
                             }
                         }
                         Some(Projection::Index(idx_local)) => {
                             let idx = self.read_local(idx_local);
-                            match &place.place_ref {
-                                Ref::Local(local) => {
-                                    let index = self.get_frame_start() + local.0;
-                                    let container = &mut self.state[index];
-                                    let _ = container.index_set(idx, v);
-                                }
-                                _ => {}
+                            if let Ref::Local(local) = &place.place_ref {
+                                let index = self.get_frame_start() + local.0;
+                                let container = &mut self.state[index];
+                                let _ = container.index_set(idx, v);
                             }
                         }
                         None => {
-                            match place.place_ref {
-                                Ref::Local(local) => {
-                                    let index = self.get_frame_start() + local.0;
-                                    self.state[index] = v;
-                                }
-                                _ => {}
+                            if let Ref::Local(local) = place.place_ref {
+                                let index = self.get_frame_start() + local.0;
+                                self.state[index] = v;
                             }
                         }
                     }
@@ -2155,10 +2292,15 @@ impl<'a> Lowered<'a> {
                                 (*func_index, cells)
                             }
                             (x, y) => {
-                                return Value::Abort("call: unexpected closure format".to_string())
+                                return Value::Abort("call: unexpected closure format".to_string());
                             }
                         },
-                        x => return Value::Abort(format!("call: expected closure, got {:?}", x.type_name())),
+                        x => {
+                            return Value::Abort(format!(
+                                "call: expected closure, got {:?}",
+                                x.type_name()
+                            ));
+                        }
                     };
 
                     let fun_info = &self.funcs[&func_index];
@@ -2172,17 +2314,20 @@ impl<'a> Lowered<'a> {
                     }
 
                     // Read positional arg values from caller
-                    let mut pos_values: Vec<Value> = args.iter().map(|a| fs.read_local(a)).collect();
+                    let mut pos_values: Vec<Value> =
+                        args.iter().map(|a| fs.read_local(a)).collect();
                     // Expand *args at call site
                     if let Some(starred) = starred_arg {
                         let starred_val = fs.read_local(starred);
                         match &starred_val {
                             Value::Tuple(elems) => pos_values.extend(elems.iter().cloned()),
                             Value::List(elems) => pos_values.extend(elems.iter().cloned()),
-                            _ => return Value::Abort(format!(
-                                "argument after * must be an iterable, not {}",
-                                starred_val.type_name()
-                            )),
+                            _ => {
+                                return Value::Abort(format!(
+                                    "argument after * must be an iterable, not {}",
+                                    starred_val.type_name()
+                                ));
+                            }
                         }
                     }
 
@@ -2198,18 +2343,24 @@ impl<'a> Lowered<'a> {
                             Value::Dict(map) => {
                                 for (k, v) in map.iter() {
                                     match k {
-                                        Value::String(name) => kw_values.push((name.clone(), v.clone())),
-                                        _ => return Value::Abort(format!(
-                                            "keywords must be strings, not {}",
-                                            k.type_name()
-                                        )),
+                                        Value::String(name) => {
+                                            kw_values.push((name.clone(), v.clone()))
+                                        }
+                                        _ => {
+                                            return Value::Abort(format!(
+                                                "keywords must be strings, not {}",
+                                                k.type_name()
+                                            ));
+                                        }
                                     }
                                 }
                             }
-                            _ => return Value::Abort(format!(
-                                "argument after ** must be a dict, not {}",
-                                starstar_val.type_name()
-                            )),
+                            _ => {
+                                return Value::Abort(format!(
+                                    "argument after ** must be a dict, not {}",
+                                    starstar_val.type_name()
+                                ));
+                            }
                         }
                     }
 
@@ -2288,10 +2439,11 @@ impl<'a> Lowered<'a> {
                     // 6. Apply defaults for optional params that were not assigned
                     for (i, _param_kind) in fun_info.params.iter().enumerate() {
                         if !assigned[i]
-                            && let Some(default) = fun_info.default_for_param(i) {
-                                let local_idx = frame_start + 1 + i;
-                                fs.state[local_idx] = default.clone();
-                                assigned[i] = true;
+                            && let Some(default) = fun_info.default_for_param(i)
+                        {
+                            let local_idx = frame_start + 1 + i;
+                            fs.state[local_idx] = default.clone();
+                            assigned[i] = true;
                         }
                     }
 
@@ -2779,7 +2931,10 @@ def foo(x):
     fn test_list_literal() -> Result<()> {
         let arena = Arena::new();
         let result = run_func(&arena, "def f():\n  return [1, 2, 3]\n", "f", &[])?;
-        assert_eq!(result, Value::List(Box::new([Value::Int(1), Value::Int(2), Value::Int(3)])));
+        assert_eq!(
+            result,
+            Value::List(Box::new([Value::Int(1), Value::Int(2), Value::Int(3)]))
+        );
         Ok(())
     }
 
@@ -2787,7 +2942,10 @@ def foo(x):
     fn test_tuple_literal() -> Result<()> {
         let arena = Arena::new();
         let result = run_func(&arena, "def f():\n  return (1, 2, 3)\n", "f", &[])?;
-        assert_eq!(result, Value::Tuple(Box::new([Value::Int(1), Value::Int(2), Value::Int(3)])));
+        assert_eq!(
+            result,
+            Value::Tuple(Box::new([Value::Int(1), Value::Int(2), Value::Int(3)]))
+        );
         Ok(())
     }
 
@@ -2805,7 +2963,12 @@ def foo(x):
     #[test]
     fn test_index_expr() -> Result<()> {
         let arena = Arena::new();
-        let result = run_func(&arena, "def f():\n  xs = [10, 20, 30]\n  return xs[1]\n", "f", &[])?;
+        let result = run_func(
+            &arena,
+            "def f():\n  xs = [10, 20, 30]\n  return xs[1]\n",
+            "f",
+            &[],
+        )?;
         assert_eq!(result, Value::Int(20));
         Ok(())
     }
@@ -2829,9 +2992,19 @@ def foo(x):
     #[test]
     fn test_cond_expr() -> Result<()> {
         let arena = Arena::new();
-        let result = run_func(&arena, "def f(x):\n  return 1 if x else 0\n", "f", &[Value::Bool(true)])?;
+        let result = run_func(
+            &arena,
+            "def f(x):\n  return 1 if x else 0\n",
+            "f",
+            &[Value::Bool(true)],
+        )?;
         assert_eq!(result, Value::Int(1));
-        let result = run_func(&arena, "def f(x):\n  return 1 if x else 0\n", "f", &[Value::Bool(false)])?;
+        let result = run_func(
+            &arena,
+            "def f(x):\n  return 1 if x else 0\n",
+            "f",
+            &[Value::Bool(false)],
+        )?;
         assert_eq!(result, Value::Int(0));
         Ok(())
     }
@@ -2880,7 +3053,15 @@ def foo(x):
     fn test_list_concat() -> Result<()> {
         let arena = Arena::new();
         let result = run_func(&arena, "def f():\n  return [1, 2] + [3, 4]\n", "f", &[])?;
-        assert_eq!(result, Value::List(Box::new([Value::Int(1), Value::Int(2), Value::Int(3), Value::Int(4)])));
+        assert_eq!(
+            result,
+            Value::List(Box::new([
+                Value::Int(1),
+                Value::Int(2),
+                Value::Int(3),
+                Value::Int(4)
+            ]))
+        );
         Ok(())
     }
 
@@ -2942,7 +3123,12 @@ def foo(x):
     #[test]
     fn test_lambda() -> Result<()> {
         let arena = Arena::new();
-        let result = run_func(&arena, "def f():\n  g = lambda x: x + 1\n  return g(5)\n", "f", &[])?;
+        let result = run_func(
+            &arena,
+            "def f():\n  g = lambda x: x + 1\n  return g(5)\n",
+            "f",
+            &[],
+        )?;
         assert_eq!(result, Value::Int(6));
         Ok(())
     }
@@ -2950,8 +3136,16 @@ def foo(x):
     #[test]
     fn test_slice_list() -> Result<()> {
         let arena = Arena::new();
-        let result = run_func(&arena, "def f():\n  xs = [10, 20, 30, 40, 50]\n  return xs[1:3]\n", "f", &[])?;
-        assert_eq!(result, Value::List(Box::new([Value::Int(20), Value::Int(30)])));
+        let result = run_func(
+            &arena,
+            "def f():\n  xs = [10, 20, 30, 40, 50]\n  return xs[1:3]\n",
+            "f",
+            &[],
+        )?;
+        assert_eq!(
+            result,
+            Value::List(Box::new([Value::Int(20), Value::Int(30)]))
+        );
         Ok(())
     }
 
@@ -2972,7 +3166,10 @@ def foo(x):
             "f",
             &[],
         )?;
-        assert_eq!(result, Value::List(Box::new([Value::Int(1), Value::Int(2), Value::Int(3)])));
+        assert_eq!(
+            result,
+            Value::List(Box::new([Value::Int(1), Value::Int(2), Value::Int(3)]))
+        );
         Ok(())
     }
 
@@ -2985,7 +3182,10 @@ def foo(x):
             "f",
             &[],
         )?;
-        assert_eq!(result, Value::List(Box::new([Value::Int(4), Value::Int(5)])));
+        assert_eq!(
+            result,
+            Value::List(Box::new([Value::Int(4), Value::Int(5)]))
+        );
         Ok(())
     }
 
@@ -2998,9 +3198,15 @@ def foo(x):
             "f",
             &[],
         )?;
-        assert_eq!(result, Value::List(Box::new([
-            Value::Int(11), Value::Int(21), Value::Int(12), Value::Int(22),
-        ])));
+        assert_eq!(
+            result,
+            Value::List(Box::new([
+                Value::Int(11),
+                Value::Int(21),
+                Value::Int(12),
+                Value::Int(22),
+            ]))
+        );
         Ok(())
     }
 
@@ -3118,18 +3324,20 @@ def foo(x):
         // Local 0 = return (label), Local 1 = target (label), Local 2 = deps (list[label])
         assert_eq!(locals[0], ("<return>".to_string(), StaticType::Label));
         assert_eq!(locals[1], ("target".to_string(), StaticType::Label));
-        assert_eq!(locals[2], ("deps".to_string(), StaticType::List(Box::new(StaticType::Label))));
+        assert_eq!(
+            locals[2],
+            (
+                "deps".to_string(),
+                StaticType::List(Box::new(StaticType::Label))
+            )
+        );
         Ok(())
     }
 
     #[test]
     fn test_type_pass_untyped_params_are_any() -> Result<()> {
         let arena = Arena::new();
-        let locals = get_typed_locals(
-            &arena,
-            "def f(x, y):\n  return x + y\n",
-            "f",
-        )?;
+        let locals = get_typed_locals(&arena, "def f(x, y):\n  return x + y\n", "f")?;
 
         // No annotations -> all Any
         assert_eq!(locals[0].1, StaticType::Any); // return
@@ -3141,11 +3349,7 @@ def foo(x):
     #[test]
     fn test_type_pass_mixed_typed_untyped() -> Result<()> {
         let arena = Arena::new();
-        let locals = get_typed_locals(
-            &arena,
-            "def f(x: int, y) -> str:\n  return y\n",
-            "f",
-        )?;
+        let locals = get_typed_locals(&arena, "def f(x: int, y) -> str:\n  return y\n", "f")?;
 
         // Local 0 = return (str), Local 1 = x (int), Local 2 = y (Any)
         assert_eq!(locals[0].1, StaticType::Str);
@@ -3157,11 +3361,7 @@ def foo(x):
     #[test]
     fn test_type_pass_no_return_type() -> Result<()> {
         let arena = Arena::new();
-        let locals = get_typed_locals(
-            &arena,
-            "def f(x: int):\n  return x\n",
-            "f",
-        )?;
+        let locals = get_typed_locals(&arena, "def f(x: int):\n  return x\n", "f")?;
 
         // No return type -> return local is Any
         assert_eq!(locals[0].1, StaticType::Any);
@@ -3188,11 +3388,7 @@ def foo(x):
     #[test]
     fn test_type_pass_named_type() -> Result<()> {
         let arena = Arena::new();
-        let locals = get_typed_locals(
-            &arena,
-            "def f(p: Point) -> Point:\n  return p\n",
-            "f",
-        )?;
+        let locals = get_typed_locals(&arena, "def f(p: Point) -> Point:\n  return p\n", "f")?;
 
         // Named types become Record
         assert_eq!(locals[0].1, StaticType::Record("Point".to_string()));
@@ -3203,11 +3399,7 @@ def foo(x):
     #[test]
     fn test_type_pass_varargs() -> Result<()> {
         let arena = Arena::new();
-        let locals = get_typed_locals(
-            &arena,
-            "def f(x: int, *args):\n  return args\n",
-            "f",
-        )?;
+        let locals = get_typed_locals(&arena, "def f(x: int, *args):\n  return args\n", "f")?;
 
         // x is int, *args is tuple (empty = element types unknown)
         assert_eq!(locals[1].1, StaticType::Int);
@@ -3218,11 +3410,7 @@ def foo(x):
     #[test]
     fn test_type_pass_kwargs() -> Result<()> {
         let arena = Arena::new();
-        let locals = get_typed_locals(
-            &arena,
-            "def f(x: int, **kwargs):\n  return kwargs\n",
-            "f",
-        )?;
+        let locals = get_typed_locals(&arena, "def f(x: int, **kwargs):\n  return kwargs\n", "f")?;
 
         // x is int, **kwargs is dict[str, Any]
         assert_eq!(locals[1].1, StaticType::Int);
@@ -3237,11 +3425,8 @@ def foo(x):
     fn test_type_pass_varargs_and_kwargs() -> Result<()> {
         // *args + **kwargs
         let arena = Arena::new();
-        let locals = get_typed_locals(
-            &arena,
-            "def f(x: str, *args, **kwargs):\n  return x\n",
-            "f",
-        )?;
+        let locals =
+            get_typed_locals(&arena, "def f(x: str, *args, **kwargs):\n  return x\n", "f")?;
 
         // x is str, *args is tuple, **kwargs is dict[str, Any]
         assert_eq!(locals[1].1, StaticType::Str);
@@ -3263,7 +3448,10 @@ def foo(x):
             &[],
         )?;
         // g(1, 2, 3): x=1, *args = (2, 3)
-        assert_eq!(result, Value::Tuple(vec![Value::Int(2), Value::Int(3)].into_boxed_slice()));
+        assert_eq!(
+            result,
+            Value::Tuple(vec![Value::Int(2), Value::Int(3)].into_boxed_slice())
+        );
         Ok(())
     }
 
@@ -3326,10 +3514,13 @@ def foo(x):
         expected_kwargs.insert(Value::String("y".to_string()), Value::Int(4));
         assert_eq!(
             result,
-            Value::Tuple(vec![
-                Value::Tuple(vec![Value::Int(2), Value::Int(3)].into_boxed_slice()),
-                Value::Dict(expected_kwargs),
-            ].into_boxed_slice())
+            Value::Tuple(
+                vec![
+                    Value::Tuple(vec![Value::Int(2), Value::Int(3)].into_boxed_slice()),
+                    Value::Dict(expected_kwargs),
+                ]
+                .into_boxed_slice()
+            )
         );
         Ok(())
     }
@@ -3348,11 +3539,10 @@ def foo(x):
         expected_kwargs.insert(Value::String("z".to_string()), Value::Int(3));
         assert_eq!(
             result,
-            Value::Tuple(vec![
-                Value::Int(1),
-                Value::Int(2),
-                Value::Dict(expected_kwargs),
-            ].into_boxed_slice())
+            Value::Tuple(
+                vec![Value::Int(1), Value::Int(2), Value::Dict(expected_kwargs),]
+                    .into_boxed_slice()
+            )
         );
         Ok(())
     }
@@ -3440,7 +3630,9 @@ def foo(x):
         // g(1): x=1, y="hello" (default)
         assert_eq!(
             result,
-            Value::Tuple(vec![Value::Int(1), Value::String("hello".to_string())].into_boxed_slice())
+            Value::Tuple(
+                vec![Value::Int(1), Value::String("hello".to_string())].into_boxed_slice()
+            )
         );
         Ok(())
     }
@@ -3505,7 +3697,11 @@ def foo(x):
             &[],
         )?;
         match result {
-            Value::Abort(msg) => assert!(msg.contains("missing required keyword-only"), "got: {}", msg),
+            Value::Abort(msg) => assert!(
+                msg.contains("missing required keyword-only"),
+                "got: {}",
+                msg
+            ),
             other => panic!("expected Abort, got {:?}", other),
         }
         Ok(())

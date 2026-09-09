@@ -109,10 +109,9 @@ fn pretty_file<'a>(file: &'a FileUnit<'a>, state: &mut PrinterState<'a>) -> RcDo
     }
 
     for (i, l) in loads.iter().enumerate() {
-        if i > 0
-            && l.span.start.line > loads[i - 1].span.end.line + 1 {
-                docs.push(RcDoc::nil());
-            }
+        if i > 0 && l.span.start.line > loads[i - 1].span.end.line + 1 {
+            docs.push(RcDoc::nil());
+        }
         docs.push(pretty_stmt(l, state));
     }
 
@@ -123,9 +122,9 @@ fn pretty_file<'a>(file: &'a FileUnit<'a>, state: &mut PrinterState<'a>) -> RcDo
     for (i, &stmt) in others.iter().enumerate() {
         if i > 0 {
             let prev = others[i - 1];
-            if stmt.span.start.line > prev.span.end.line + 1 {
-                docs.push(RcDoc::nil());
-            } else if matches!(stmt.data, StmtData::DefStmt { .. }) {
+            if (stmt.span.start.line > prev.span.end.line + 1)
+                || matches!(stmt.data, StmtData::DefStmt { .. })
+            {
                 docs.push(RcDoc::nil());
             }
         }
@@ -134,12 +133,13 @@ fn pretty_file<'a>(file: &'a FileUnit<'a>, state: &mut PrinterState<'a>) -> RcDo
 
     // Trailing comments.
     if let Some(&last_stmt) = others.last().or(loads.last())
-        && let Some(indices) = file.comments_after.get(&last_stmt.id.0) {
-            for &idx in indices {
-                docs.push(RcDoc::nil());
-                docs.push(RcDoc::text(file.line_comments[idx].text));
-            }
+        && let Some(indices) = file.comments_after.get(&last_stmt.id.0)
+    {
+        for &idx in indices {
+            docs.push(RcDoc::nil());
+            docs.push(RcDoc::text(file.line_comments[idx].text));
         }
+    }
 
     RcDoc::intersperse(docs, RcDoc::hardline())
 }

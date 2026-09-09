@@ -27,15 +27,15 @@
 
 use std::collections::{HashMap, HashSet};
 
-use anyhow::{bail, ensure, Result};
+use anyhow::{Result, bail, ensure};
 use strangemeadowlark::{
     BinOp, BlockData, Instruction, Local, Operand, ParamKind, Place, Projection, Ref, Rvalue,
     Terminator, UnOp, Value,
 };
 use wasm_encoder::{
-    BlockType, CodeSection, ConstExpr, ExportKind, ExportSection, Function,
-    FunctionSection, ImportSection, Instruction as Wasm, MemorySection, MemoryType, Module,
-    TableSection, TableType, TypeSection, ValType,
+    BlockType, CodeSection, ConstExpr, ExportKind, ExportSection, Function, FunctionSection,
+    ImportSection, Instruction as Wasm, MemorySection, MemoryType, Module, TableSection, TableType,
+    TypeSection, ValType,
 };
 
 pub use strangemeadowlark::Lowered;
@@ -46,21 +46,37 @@ pub struct CompiledModule {
 }
 
 pub mod binop_tags {
-    pub const PLUS: i32 = 0; pub const MINUS: i32 = 1; pub const TIMES: i32 = 2;
-    pub const DIV: i32 = 3; pub const FLOOR_DIV: i32 = 4; pub const MOD: i32 = 5;
-    pub const BITWISE_AND: i32 = 6; pub const BITWISE_OR: i32 = 7; pub const BITWISE_XOR: i32 = 8;
-    pub const SHIFT_LEFT: i32 = 9; pub const SHIFT_RIGHT: i32 = 10;
-    pub const LT: i32 = 11; pub const GT: i32 = 12; pub const LE: i32 = 13; pub const GE: i32 = 14;
-    pub const EQUALS: i32 = 15; pub const NEQ: i32 = 16;
+    pub const PLUS: i32 = 0;
+    pub const MINUS: i32 = 1;
+    pub const TIMES: i32 = 2;
+    pub const DIV: i32 = 3;
+    pub const FLOOR_DIV: i32 = 4;
+    pub const MOD: i32 = 5;
+    pub const BITWISE_AND: i32 = 6;
+    pub const BITWISE_OR: i32 = 7;
+    pub const BITWISE_XOR: i32 = 8;
+    pub const SHIFT_LEFT: i32 = 9;
+    pub const SHIFT_RIGHT: i32 = 10;
+    pub const LT: i32 = 11;
+    pub const GT: i32 = 12;
+    pub const LE: i32 = 13;
+    pub const GE: i32 = 14;
+    pub const EQUALS: i32 = 15;
+    pub const NEQ: i32 = 16;
 }
 
 pub mod unop_tags {
-    pub const NOT: i32 = 0; pub const UNARY_MINUS: i32 = 1; pub const LEN: i32 = 2;
-    pub const UNARY_PLUS: i32 = 3; pub const BITWISE_NOT: i32 = 4;
+    pub const NOT: i32 = 0;
+    pub const UNARY_MINUS: i32 = 1;
+    pub const LEN: i32 = 2;
+    pub const UNARY_PLUS: i32 = 3;
+    pub const BITWISE_NOT: i32 = 4;
 }
 
 pub mod compound_kinds {
-    pub const LIST: i32 = 0; pub const TUPLE: i32 = 1; pub const DICT: i32 = 2;
+    pub const LIST: i32 = 0;
+    pub const TUPLE: i32 = 1;
+    pub const DICT: i32 = 2;
 }
 
 /// Method tags for `host_call` — the safe action interface dispatch.
@@ -139,7 +155,6 @@ struct FuncInfo {
     /// function already has the uniform signature.
     trampoline_idx: Option<u32>,
     local_offset: usize,
-    frame_size: usize,
     params: Vec<ParamKind>,
     capture_free: bool,
     fixed_arity: bool,
@@ -153,15 +168,24 @@ struct StringTable {
 }
 
 impl StringTable {
-    fn new() -> Self { StringTable { map: HashMap::new(), list: Vec::new() } }
+    fn new() -> Self {
+        StringTable {
+            map: HashMap::new(),
+            list: Vec::new(),
+        }
+    }
     fn intern(&mut self, s: &str) -> u32 {
-        if let Some(&id) = self.map.get(s) { return id; }
+        if let Some(&id) = self.map.get(s) {
+            return id;
+        }
         let id = (self.list.len() + 1) as u32;
         self.list.push(s.to_string());
         self.map.insert(s.to_string(), id);
         id
     }
-    fn finish(self) -> Vec<String> { self.list }
+    fn finish(self) -> Vec<String> {
+        self.list
+    }
 }
 
 pub fn compile(
@@ -187,22 +211,25 @@ pub fn compile(
     let mut data_section = wasm_encoder::DataSection::new();
     for block in lowered.blocks() {
         for instr in block.instructions() {
-            if let Instruction::Assign(_, rv) = instr {
-                if let Rvalue::Use(Operand::Constant(Value::Bytes(b))) = rv {
-                    let key = b.to_vec();
-                    if !bytes_offsets.contains_key(&key) {
-                        let off = mem_offset;
-                        bytes_offsets.insert(key.clone(), off);
-                        data_section.active(0, &ConstExpr::i32_const(off as i32), key.clone());
-                        mem_offset += key.len() as u32;
-                    }
+            if let Instruction::Assign(_, rv) = instr
+                && let Rvalue::Use(Operand::Constant(Value::Bytes(b))) = rv
+            {
+                let key = b.to_vec();
+                if !bytes_offsets.contains_key(&key) {
+                    let off = mem_offset;
+                    bytes_offsets.insert(key.clone(), off);
+                    data_section.active(0, &ConstExpr::i32_const(off as i32), key.clone());
+                    mem_offset += key.len() as u32;
                 }
             }
         }
     }
 
-    let n_funcs = func_infos.len();
-    let n_trampolines = func_infos.iter().filter(|fi| fi.trampoline_idx.is_some()).count() as u32;
+    let _n_funcs = func_infos.len();
+    let n_trampolines = func_infos
+        .iter()
+        .filter(|fi| fi.trampoline_idx.is_some())
+        .count() as u32;
 
     let mut module = Module::new();
 
@@ -210,7 +237,10 @@ pub fn compile(
     let mut types = TypeSection::new();
     emit_import_types(&mut types);
     // Uniform type: (externref, externref) -> externref
-    types.ty().function(vec![ValType::EXTERNREF, ValType::EXTERNREF], vec![ValType::EXTERNREF]);
+    types.ty().function(
+        vec![ValType::EXTERNREF, ValType::EXTERNREF],
+        vec![ValType::EXTERNREF],
+    );
     for fi in &func_infos {
         emit_func_type(&mut types, fi);
     }
@@ -235,7 +265,11 @@ pub fn compile(
     let mut tables = TableSection::new();
     // Table size = number of functions (indexed by resolver func_index).
     // The file scope uses usize::MAX as a sentinel; exclude it from the table.
-    let real_func_indices: Vec<_> = func_infos.iter().map(|fi| fi.func_index).filter(|&i| i != usize::MAX).collect();
+    let real_func_indices: Vec<_> = func_infos
+        .iter()
+        .map(|fi| fi.func_index)
+        .filter(|&i| i != usize::MAX)
+        .collect();
     let max_func_index = real_func_indices.iter().copied().max().unwrap_or(0);
     tables.table(TableType {
         element_type: wasm_encoder::RefType::FUNCREF,
@@ -248,7 +282,13 @@ pub fn compile(
 
     // 5. Memory (for const_bytes)
     let mut memories = MemorySection::new();
-    memories.memory(MemoryType { minimum: 1, maximum: Some(1), memory64: false, shared: false, page_size_log2: None });
+    memories.memory(MemoryType {
+        minimum: 1,
+        maximum: Some(1),
+        memory64: false,
+        shared: false,
+        page_size_log2: None,
+    });
     module.section(&memories);
 
     // 6. Exports
@@ -266,9 +306,10 @@ pub fn compile(
     // 7. Elements (populate function table)
     // Table[func_index] = trampoline (or the function itself if uniform).
     let mut elem_section = wasm_encoder::ElementSection::new();
-    let table_entries: Vec<u32> = func_infos.iter().map(|fi| {
-        fi.trampoline_idx.unwrap_or(fi.wasm_idx)
-    }).collect();
+    let _table_entries: Vec<u32> = func_infos
+        .iter()
+        .map(|fi| fi.trampoline_idx.unwrap_or(fi.wasm_idx))
+        .collect();
     // We need to place each entry at table[func_index]. Build a vec sized
     // max_func_index+1, with entries at the right positions.
     let mut full_table = vec![0u32; max_func_index + 1];
@@ -292,7 +333,15 @@ pub fn compile(
     // 9. Code
     let mut codes = CodeSection::new();
     for fi in &func_infos {
-        let func = emit_function(lowered, fi, &callee_map, &builtin_map, &func_infos, &mut strings, &bytes_offsets)?;
+        let func = emit_function(
+            lowered,
+            fi,
+            &callee_map,
+            &builtin_map,
+            &func_infos,
+            &mut strings,
+            &bytes_offsets,
+        )?;
         codes.function(&func);
     }
     // Emit trampolines.
@@ -304,7 +353,10 @@ pub fn compile(
     }
     module.section(&codes);
 
-    Ok(CompiledModule { wasm: module.finish(), strings: strings.finish() })
+    Ok(CompiledModule {
+        wasm: module.finish(),
+        strings: strings.finish(),
+    })
 }
 
 /// Compile a file's top-level statements to a WASM module exporting `run_load`.
@@ -316,10 +368,7 @@ pub fn compile(
 ///
 /// `main_func_index` is a sentinel (the file has no resolver function index);
 /// it is only used to key the main `FuncInfo` entry. Use 0.
-pub fn compile_file(
-    lowered: &Lowered<'_>,
-    _main_func_index: usize,
-) -> Result<CompiledModule> {
+pub fn compile_file(lowered: &Lowered<'_>, _main_func_index: usize) -> Result<CompiledModule> {
     // The file-level function has no parameters and no resolver func_index.
     // Use usize::MAX as a sentinel that won't collide with any real function.
     compile("run_load", lowered, usize::MAX, &[])
@@ -346,17 +395,28 @@ pub fn compile_module(
 
 fn emit_imports(imports: &mut ImportSection) {
     let names = [
-        ("const_i64", TY_CONST_I64), ("const_f64", TY_CONST_F64),
-        ("const_bool", TY_CONST_BOOL), ("const_none", TY_CONST_NONE),
-        ("const_str", TY_CONST_STR), ("const_bytes", TY_CONST_BYTES),
-        ("binary_op", TY_BINARY_OP), ("unary_op", TY_UNARY_OP),
+        ("const_i64", TY_CONST_I64),
+        ("const_f64", TY_CONST_F64),
+        ("const_bool", TY_CONST_BOOL),
+        ("const_none", TY_CONST_NONE),
+        ("const_str", TY_CONST_STR),
+        ("const_bytes", TY_CONST_BYTES),
+        ("binary_op", TY_BINARY_OP),
+        ("unary_op", TY_UNARY_OP),
         ("is_truthy", TY_IS_TRUTHY),
-        ("compound_begin", TY_COMPOUND_BEGIN), ("compound_push", TY_COMPOUND_PUSH),
+        ("compound_begin", TY_COMPOUND_BEGIN),
+        ("compound_push", TY_COMPOUND_PUSH),
         ("compound_end", TY_COMPOUND_END),
-        ("index_get", TY_INDEX_GET), ("field_get", TY_FIELD_GET), ("slice", TY_SLICE),
-        ("make_cell", TY_MAKE_CELL), ("cell_get", TY_CELL_GET), ("cell_set", TY_CELL_SET),
-        ("tuple_get", TY_TUPLE_GET), ("closure_func_idx", TY_CLOSURE_FUNC_IDX),
-        ("closure_env", TY_CLOSURE_ENV), ("call_builtin", TY_CALL_BUILTIN),
+        ("index_get", TY_INDEX_GET),
+        ("field_get", TY_FIELD_GET),
+        ("slice", TY_SLICE),
+        ("make_cell", TY_MAKE_CELL),
+        ("cell_get", TY_CELL_GET),
+        ("cell_set", TY_CELL_SET),
+        ("tuple_get", TY_TUPLE_GET),
+        ("closure_func_idx", TY_CLOSURE_FUNC_IDX),
+        ("closure_env", TY_CLOSURE_ENV),
+        ("call_builtin", TY_CALL_BUILTIN),
         ("const_func_ref", TY_CONST_FUNC_REF),
         ("host_call", TY_HOST_CALL),
     ];
@@ -366,32 +426,85 @@ fn emit_imports(imports: &mut ImportSection) {
 }
 
 fn emit_import_types(types: &mut TypeSection) {
-    types.ty().function(vec![ValType::I64], vec![ValType::EXTERNREF]);     // 0
-    types.ty().function(vec![ValType::F64], vec![ValType::EXTERNREF]);     // 1
-    types.ty().function(vec![ValType::I32], vec![ValType::EXTERNREF]);     // 2
-    types.ty().function(vec![], vec![ValType::EXTERNREF]);                 // 3
-    types.ty().function(vec![ValType::I32], vec![ValType::EXTERNREF]);     // 4
-    types.ty().function(vec![ValType::I32, ValType::I32], vec![ValType::EXTERNREF]); // 5
-    types.ty().function(vec![ValType::I32, ValType::EXTERNREF, ValType::EXTERNREF], vec![ValType::EXTERNREF]); // 6
-    types.ty().function(vec![ValType::I32, ValType::EXTERNREF], vec![ValType::EXTERNREF]); // 7
-    types.ty().function(vec![ValType::EXTERNREF], vec![ValType::I32]);     // 8
-    types.ty().function(vec![ValType::I32], vec![]);                       // 9
-    types.ty().function(vec![ValType::EXTERNREF], vec![]);                 // 10
-    types.ty().function(vec![], vec![ValType::EXTERNREF]);                 // 11
-    types.ty().function(vec![ValType::EXTERNREF, ValType::EXTERNREF], vec![ValType::EXTERNREF]); // 12
-    types.ty().function(vec![ValType::EXTERNREF, ValType::I32], vec![ValType::EXTERNREF]); // 13
-    types.ty().function(vec![ValType::EXTERNREF, ValType::EXTERNREF, ValType::EXTERNREF, ValType::EXTERNREF], vec![ValType::EXTERNREF]); // 14
-    types.ty().function(vec![ValType::EXTERNREF], vec![ValType::EXTERNREF]); // 15
-    types.ty().function(vec![ValType::EXTERNREF], vec![ValType::EXTERNREF]); // 16
-    types.ty().function(vec![ValType::EXTERNREF, ValType::EXTERNREF], vec![]); // 17
-    types.ty().function(vec![ValType::EXTERNREF, ValType::I32], vec![ValType::EXTERNREF]); // 18 tuple_get
-    types.ty().function(vec![ValType::EXTERNREF], vec![ValType::I32]);     // 19 closure_func_idx
-    types.ty().function(vec![ValType::EXTERNREF], vec![ValType::EXTERNREF]); // 20 closure_env
-    types.ty().function(vec![ValType::I32, ValType::EXTERNREF], vec![ValType::EXTERNREF]); // 21 call_builtin
-    types.ty().function(vec![ValType::I32], vec![ValType::EXTERNREF]);     // 22 const_func_ref
+    types
+        .ty()
+        .function(vec![ValType::I64], vec![ValType::EXTERNREF]); // 0
+    types
+        .ty()
+        .function(vec![ValType::F64], vec![ValType::EXTERNREF]); // 1
+    types
+        .ty()
+        .function(vec![ValType::I32], vec![ValType::EXTERNREF]); // 2
+    types.ty().function(vec![], vec![ValType::EXTERNREF]); // 3
+    types
+        .ty()
+        .function(vec![ValType::I32], vec![ValType::EXTERNREF]); // 4
+    types
+        .ty()
+        .function(vec![ValType::I32, ValType::I32], vec![ValType::EXTERNREF]); // 5
+    types.ty().function(
+        vec![ValType::I32, ValType::EXTERNREF, ValType::EXTERNREF],
+        vec![ValType::EXTERNREF],
+    ); // 6
+    types.ty().function(
+        vec![ValType::I32, ValType::EXTERNREF],
+        vec![ValType::EXTERNREF],
+    ); // 7
+    types
+        .ty()
+        .function(vec![ValType::EXTERNREF], vec![ValType::I32]); // 8
+    types.ty().function(vec![ValType::I32], vec![]); // 9
+    types.ty().function(vec![ValType::EXTERNREF], vec![]); // 10
+    types.ty().function(vec![], vec![ValType::EXTERNREF]); // 11
+    types.ty().function(
+        vec![ValType::EXTERNREF, ValType::EXTERNREF],
+        vec![ValType::EXTERNREF],
+    ); // 12
+    types.ty().function(
+        vec![ValType::EXTERNREF, ValType::I32],
+        vec![ValType::EXTERNREF],
+    ); // 13
+    types.ty().function(
+        vec![
+            ValType::EXTERNREF,
+            ValType::EXTERNREF,
+            ValType::EXTERNREF,
+            ValType::EXTERNREF,
+        ],
+        vec![ValType::EXTERNREF],
+    ); // 14
+    types
+        .ty()
+        .function(vec![ValType::EXTERNREF], vec![ValType::EXTERNREF]); // 15
+    types
+        .ty()
+        .function(vec![ValType::EXTERNREF], vec![ValType::EXTERNREF]); // 16
+    types
+        .ty()
+        .function(vec![ValType::EXTERNREF, ValType::EXTERNREF], vec![]); // 17
+    types.ty().function(
+        vec![ValType::EXTERNREF, ValType::I32],
+        vec![ValType::EXTERNREF],
+    ); // 18 tuple_get
+    types
+        .ty()
+        .function(vec![ValType::EXTERNREF], vec![ValType::I32]); // 19 closure_func_idx
+    types
+        .ty()
+        .function(vec![ValType::EXTERNREF], vec![ValType::EXTERNREF]); // 20 closure_env
+    types.ty().function(
+        vec![ValType::I32, ValType::EXTERNREF],
+        vec![ValType::EXTERNREF],
+    ); // 21 call_builtin
+    types
+        .ty()
+        .function(vec![ValType::I32], vec![ValType::EXTERNREF]); // 22 const_func_ref
     // host_call(method_id, args_tuple) -> externref — generic dispatch for
     // the safe action interface (declare_action, create_artifact, etc.).
-    types.ty().function(vec![ValType::I32, ValType::EXTERNREF], vec![ValType::EXTERNREF]); // 23 host_call
+    types.ty().function(
+        vec![ValType::I32, ValType::EXTERNREF],
+        vec![ValType::EXTERNREF],
+    ); // 23 host_call
 }
 
 fn emit_func_type(types: &mut TypeSection, fi: &FuncInfo) {
@@ -411,7 +524,6 @@ fn build_func_infos(
     main_func_index: usize,
     main_params: &[ParamKind],
 ) -> Result<Vec<FuncInfo>> {
-    let total_locals = lowered.locals().len();
     let mut all_starts: Vec<(usize, usize, Vec<ParamKind>)> =
         vec![(main_func_index, 0, main_params.to_vec())];
     for (&fi, descr) in lowered.funcs() {
@@ -424,15 +536,15 @@ fn build_func_infos(
     let mut tramp_count = 0u32;
     let mut infos = Vec::new();
     for (i, (func_index, start_block, params)) in all_starts.iter().enumerate() {
-        let (frame_size, local_offset) = if i == 0 {
-            let nested_total: usize = lowered.funcs().values().map(|d| d.frame_size()).sum();
-            (total_locals - nested_total, 0usize)
+        let local_offset = if i == 0 {
+            0usize
         } else {
             let d = &lowered.funcs()[func_index];
-            (d.frame_size(), d.local_offset())
+            d.local_offset()
         };
         let blocks = collect_blocks(lowered, *start_block, &start_set);
-        let block_map: HashMap<usize, usize> = blocks.iter().enumerate().map(|(r, &a)| (a, r)).collect();
+        let block_map: HashMap<usize, usize> =
+            blocks.iter().enumerate().map(|(r, &a)| (a, r)).collect();
         let capture_free = is_capture_free_blocks(lowered, &blocks);
         let fixed_arity = is_fixed_arity(params);
         let wasm_idx = NUM_IMPORTS + i as u32;
@@ -452,33 +564,54 @@ fn build_func_infos(
             UNIFORM_TY
         };
         infos.push(FuncInfo {
-            func_index: *func_index, wasm_idx, type_idx, trampoline_idx,
-            local_offset, frame_size, params: params.clone(),
-            capture_free, fixed_arity, blocks, block_map,
+            func_index: *func_index,
+            wasm_idx,
+            type_idx,
+            trampoline_idx,
+            local_offset,
+            params: params.clone(),
+            capture_free,
+            fixed_arity,
+            blocks,
+            block_map,
         });
     }
     Ok(infos)
 }
 
-fn collect_blocks(lowered: &Lowered<'_>, start: usize, other_starts: &HashSet<usize>) -> Vec<usize> {
+fn collect_blocks(
+    lowered: &Lowered<'_>,
+    start: usize,
+    other_starts: &HashSet<usize>,
+) -> Vec<usize> {
     let mut visited = HashSet::new();
     let mut stack = vec![start];
     let mut blocks = Vec::new();
     while let Some(b) = stack.pop() {
-        if !visited.insert(b) { continue; }
-        if b != start && other_starts.contains(&b) { continue; }
+        if !visited.insert(b) {
+            continue;
+        }
+        if b != start && other_starts.contains(&b) {
+            continue;
+        }
         blocks.push(b);
         let block = &lowered.blocks()[b];
         match block.terminator() {
             Terminator::Jump(t) => stack.push(t.index()),
-            Terminator::ConditionalJump { true_tgt, false_tgt, .. } => {
-                stack.push(true_tgt.index()); stack.push(false_tgt.index());
+            Terminator::ConditionalJump {
+                true_tgt,
+                false_tgt,
+                ..
+            } => {
+                stack.push(true_tgt.index());
+                stack.push(false_tgt.index());
             }
             Terminator::Call { target, .. } => stack.push(target.index()),
             _ => {}
         }
     }
-    blocks.sort(); blocks
+    blocks.sort();
+    blocks
 }
 
 /// Callee-origin map: Local → (func_index, has_captures).
@@ -489,18 +622,22 @@ fn build_callee_map(lowered: &Lowered<'_>) -> HashMap<usize, (usize, bool)> {
         for instr in block.instructions() {
             match instr {
                 Instruction::Assign(p, Rvalue::Use(Operand::Constant(Value::FuncRef(idx)))) => {
-                    if let Ref::Local(l) = p.place_ref() { func_refs.insert(l.index(), *idx); }
+                    if let Ref::Local(l) = p.place_ref() {
+                        func_refs.insert(l.index(), *idx);
+                    }
                 }
                 Instruction::Assign(p, Rvalue::Tuple(elems)) => {
-                    if let Ref::Local(l) = p.place_ref() {
-                        if let Some(&fidx) = func_refs.get(&elems[0].index()) {
-                            closures.insert(l.index(), (fidx, elems.len() > 1));
-                        }
+                    if let Ref::Local(l) = p.place_ref()
+                        && let Some(&fidx) = func_refs.get(&elems[0].index())
+                    {
+                        closures.insert(l.index(), (fidx, elems.len() > 1));
                     }
                 }
                 Instruction::Assign(p, Rvalue::Use(Operand::Local(src))) => {
-                    if let Ref::Local(l) = p.place_ref() {
-                        if let Some(&v) = closures.get(&src.index()) { closures.insert(l.index(), v); }
+                    if let Ref::Local(l) = p.place_ref()
+                        && let Some(&v) = closures.get(&src.index())
+                    {
+                        closures.insert(l.index(), v);
                     }
                 }
                 _ => {}
@@ -514,17 +651,20 @@ fn build_callee_map(lowered: &Lowered<'_>) -> HashMap<usize, (usize, bool)> {
 /// Traces `Assign(tmp, Use(Local(src)))` where `src` has a name in LocalDef.
 fn build_builtin_map(lowered: &Lowered<'_>) -> HashMap<usize, String> {
     // Build local name map.
-    let names: HashMap<usize, String> = lowered.locals().iter().enumerate()
+    let names: HashMap<usize, String> = lowered
+        .locals()
+        .iter()
+        .enumerate()
         .filter_map(|(i, ld)| ld.name.map(|id| (i, id.name.to_string())))
         .collect();
     // Build alias map: tmp → src (for simple local-to-local copies).
     let mut aliases: HashMap<usize, usize> = HashMap::new();
     for block in lowered.blocks() {
         for instr in block.instructions() {
-            if let Instruction::Assign(p, Rvalue::Use(Operand::Local(src))) = instr {
-                if let Ref::Local(l) = p.place_ref() {
-                    aliases.insert(l.index(), src.index());
-                }
+            if let Instruction::Assign(p, Rvalue::Use(Operand::Local(src))) = instr
+                && let Ref::Local(l) = p.place_ref()
+            {
+                aliases.insert(l.index(), src.index());
             }
         }
     }
@@ -533,7 +673,9 @@ fn build_builtin_map(lowered: &Lowered<'_>) -> HashMap<usize, String> {
     for (&tmp, &src) in &aliases {
         let mut cur = src;
         // Follow alias chain.
-        while let Some(&next) = aliases.get(&cur) { cur = next; }
+        while let Some(&next) = aliases.get(&cur) {
+            cur = next;
+        }
         if let Some(name) = names.get(&cur) {
             builtins.insert(tmp, name.clone());
         }
@@ -562,21 +704,39 @@ impl<'a> EmitCtx<'a> {
             // Uniform: WASM params are env(0), args(1). All MIR locals are extra:
             // return(0) → WASM 2, params(1..n) → WASM 3.., temps → WASM mir+2.
             (mir_local + 2) as u32
-        } else if mir_local == 0 { n_params as u32 }
-        else if mir_local <= n_params { (mir_local - 1) as u32 }
-        else { mir_local as u32 }
+        } else if mir_local == 0 {
+            n_params as u32
+        } else if mir_local <= n_params {
+            (mir_local - 1) as u32
+        } else {
+            mir_local as u32
+        }
     }
-    fn return_local(&self) -> u32 { self.wasm_local(0) }
+    fn return_local(&self) -> u32 {
+        self.wasm_local(0)
+    }
     fn rel_block(&self, abs: usize) -> usize {
-        *self.fi.block_map.get(&abs).unwrap_or_else(|| panic!("block {abs} not in block map"))
+        *self
+            .fi
+            .block_map
+            .get(&abs)
+            .unwrap_or_else(|| panic!("block {abs} not in block map"))
     }
-    fn intern_str(&mut self, s: &str) -> u32 { self.strings.intern(s) }
+    fn intern_str(&mut self, s: &str) -> u32 {
+        self.strings.intern(s)
+    }
     /// Is this function uniform (has env + args_tuple params)?
-    fn is_uniform(&self) -> bool { !self.fi.capture_free || !self.fi.fixed_arity }
+    fn is_uniform(&self) -> bool {
+        !self.fi.capture_free || !self.fi.fixed_arity
+    }
     /// WASM local index for the env parameter (uniform functions only).
-    fn env_local(&self) -> u32 { 0 } // first param
+    fn env_local(&self) -> u32 {
+        0
+    } // first param
     /// WASM local index for the args_tuple parameter (uniform functions only).
-    fn args_local(&self) -> u32 { 1 } // second param
+    fn args_local(&self) -> u32 {
+        1
+    } // second param
 }
 
 fn emit_function(
@@ -589,8 +749,12 @@ fn emit_function(
     bytes_offsets: &HashMap<Vec<u8>, u32>,
 ) -> Result<Function> {
     let n_params = fi.params.len();
-    let max_local = fi.blocks.iter()
-        .flat_map(|&b| collect_local_indices(&lowered.blocks()[b])).max().unwrap_or(0);
+    let max_local = fi
+        .blocks
+        .iter()
+        .flat_map(|&b| collect_local_indices(&lowered.blocks()[b]))
+        .max()
+        .unwrap_or(0);
     let n_wasm_locals = max_local + 1;
     let uniform = !fi.capture_free || !fi.fixed_arity;
     // For uniform functions, the first 2 WASM params are env + args_tuple.
@@ -605,7 +769,7 @@ fn emit_function(
     // MIR local > n_params (temps) → WASM (mir + 2) ... hmm, this gets tricky.
     // Let me use: for uniform, wasm_local(mir) = mir + 2 (shift by 2 for env+args).
     // But the prologue unpacks args into the param locals.
-    let n_extra = if uniform {
+    let _n_extra = if uniform {
         n_wasm_locals + 2 // +2 for env and args (which are params, not extra)
     } else {
         n_wasm_locals.saturating_sub(n_params)
@@ -624,22 +788,41 @@ fn emit_function(
     let n_blocks = fi.blocks.len();
     let multi = n_blocks > 1;
     let local_decls: Vec<(u32, ValType)> = if multi {
-        vec![(n_extra_locals as u32, ValType::EXTERNREF), (1, ValType::I32)]
+        vec![
+            (n_extra_locals as u32, ValType::EXTERNREF),
+            (1, ValType::I32),
+        ]
     } else {
         vec![(n_extra_locals as u32, ValType::EXTERNREF)]
     };
     let mut func = Function::new(local_decls);
-    let next_local = if multi { Some((n_extra_locals + if uniform { 2 } else { n_params }) as u32) } else { None };
+    let next_local = if multi {
+        Some((n_extra_locals + if uniform { 2 } else { n_params }) as u32)
+    } else {
+        None
+    };
 
     // Build predeclared-names map for this function (frame-relative).
-    let predeclared_names: HashMap<usize, String> = lowered.locals().iter().enumerate()
+    let predeclared_names: HashMap<usize, String> = lowered
+        .locals()
+        .iter()
+        .enumerate()
         .filter(|(abs, ld)| ld.predeclared && *abs >= fi.local_offset)
         .filter_map(|(abs, ld)| {
             let rel = abs - fi.local_offset;
             ld.name.map(|id| (rel, id.name.to_string()))
         })
         .collect();
-    let mut ctx = EmitCtx { fi, lowered, callee_map, builtin_map, predeclared_names, func_infos, strings, bytes_offsets };
+    let mut ctx = EmitCtx {
+        fi,
+        lowered,
+        callee_map,
+        builtin_map,
+        predeclared_names,
+        func_infos,
+        strings,
+        bytes_offsets,
+    };
 
     // Uniform prologue: unpack args_tuple into param locals.
     if uniform {
@@ -663,17 +846,30 @@ fn emit_function(
     let next = next_local.unwrap();
     func.instruction(&Wasm::Loop(BlockType::Empty));
     func.instruction(&Wasm::Block(BlockType::Empty));
-    for _ in 0..n_blocks { func.instruction(&Wasm::Block(BlockType::Empty)); }
+    for _ in 0..n_blocks {
+        func.instruction(&Wasm::Block(BlockType::Empty));
+    }
     let targets: Vec<u32> = (0..n_blocks as u32).collect();
     func.instruction(&Wasm::LocalGet(next));
-    func.instruction(&Wasm::BrTable(std::borrow::Cow::Owned(targets), n_blocks as u32));
+    func.instruction(&Wasm::BrTable(
+        std::borrow::Cow::Owned(targets),
+        n_blocks as u32,
+    ));
     func.instruction(&Wasm::End);
 
     for (i, &abs_block) in fi.blocks.iter().enumerate() {
         let block = &lowered.blocks()[abs_block];
         emit_instructions(&mut func, block, &mut ctx)?;
-        emit_terminator(&mut func, block, &mut ctx, Some(next), (n_blocks - i) as u32)?;
-        if i < n_blocks - 1 { func.instruction(&Wasm::End); }
+        emit_terminator(
+            &mut func,
+            block,
+            &mut ctx,
+            Some(next),
+            (n_blocks - i) as u32,
+        )?;
+        if i < n_blocks - 1 {
+            func.instruction(&Wasm::End);
+        }
     }
     func.instruction(&Wasm::Unreachable);
     func.instruction(&Wasm::End);
@@ -722,7 +918,12 @@ fn emit_instructions(func: &mut Function, block: &BlockData, ctx: &mut EmitCtx<'
     Ok(())
 }
 
-fn emit_assign(func: &mut Function, place: &Place, rv: &Rvalue, ctx: &mut EmitCtx<'_>) -> Result<()> {
+fn emit_assign(
+    func: &mut Function,
+    place: &Place,
+    rv: &Rvalue,
+    ctx: &mut EmitCtx<'_>,
+) -> Result<()> {
     if place.projections().is_empty() {
         match place.place_ref() {
             Ref::Local(l) => {
@@ -763,7 +964,13 @@ fn emit_assign(func: &mut Function, place: &Place, rv: &Rvalue, ctx: &mut EmitCt
     bail!("M1c: unsupported projection: {:?}", place.projections())
 }
 
-fn emit_terminator(func: &mut Function, block: &BlockData, ctx: &mut EmitCtx<'_>, next: Option<u32>, br_top: u32) -> Result<()> {
+fn emit_terminator(
+    func: &mut Function,
+    block: &BlockData,
+    ctx: &mut EmitCtx<'_>,
+    next: Option<u32>,
+    br_top: u32,
+) -> Result<()> {
     match block.terminator() {
         Terminator::Return => {
             func.instruction(&Wasm::LocalGet(ctx.return_local()));
@@ -775,7 +982,11 @@ fn emit_terminator(func: &mut Function, block: &BlockData, ctx: &mut EmitCtx<'_>
             func.instruction(&Wasm::LocalSet(n));
             func.instruction(&Wasm::Br(br_top));
         }
-        Terminator::ConditionalJump { cond, true_tgt, false_tgt } => {
+        Terminator::ConditionalJump {
+            cond,
+            true_tgt,
+            false_tgt,
+        } => {
             let n = next.unwrap();
             emit_operand(func, cond, ctx)?;
             func.instruction(&Wasm::Call(IMP_IS_TRUTHY));
@@ -788,15 +999,33 @@ fn emit_terminator(func: &mut Function, block: &BlockData, ctx: &mut EmitCtx<'_>
             func.instruction(&Wasm::End);
             func.instruction(&Wasm::Br(br_top));
         }
-        Terminator::Call { func: callee, args, kwargs, starred_arg, starstar_arg, destination, target } => {
+        Terminator::Call {
+            func: callee,
+            args,
+            kwargs,
+            starred_arg,
+            starstar_arg,
+            destination,
+            target,
+        } => {
             let n = next.unwrap();
-            emit_call(func, *callee, args, kwargs, *starred_arg, *starstar_arg, ctx)?;
+            emit_call(
+                func,
+                *callee,
+                args,
+                kwargs,
+                *starred_arg,
+                *starstar_arg,
+                ctx,
+            )?;
             func.instruction(&Wasm::LocalSet(ctx.wasm_local(destination.index())));
             func.instruction(&Wasm::I32Const(ctx.rel_block(target.index()) as i32));
             func.instruction(&Wasm::LocalSet(n));
             func.instruction(&Wasm::Br(br_top));
         }
-        Terminator::Abort(_) => { func.instruction(&Wasm::Unreachable); }
+        Terminator::Abort(_) => {
+            func.instruction(&Wasm::Unreachable);
+        }
     }
     Ok(())
 }
@@ -825,12 +1054,11 @@ fn emit_call(
         for &b in &ctx.fi.blocks {
             let block = &ctx.lowered.blocks()[b];
             for instr in block.instructions() {
-                if let Instruction::Assign(p, Rvalue::Use(Operand::Local(src))) = instr {
-                    if let Ref::Local(l) = p.place_ref() {
-                        if l.index() == cur {
-                            found_alias = Some(src.index());
-                        }
-                    }
+                if let Instruction::Assign(p, Rvalue::Use(Operand::Local(src))) = instr
+                    && let Ref::Local(l) = p.place_ref()
+                    && l.index() == cur
+                {
+                    found_alias = Some(src.index());
                 }
             }
         }
@@ -850,15 +1078,22 @@ fn emit_call(
     }
     // 1. Check callee_map for direct call to a known function.
     if let Some(&(func_index, has_captures)) = ctx.callee_map.get(&callee.index()) {
-        let target_fi = ctx.func_infos.iter().find(|fi| fi.func_index == func_index)
+        let target_fi = ctx
+            .func_infos
+            .iter()
+            .find(|fi| fi.func_index == func_index)
             .ok_or_else(|| anyhow::anyhow!("M1c: callee func_index {func_index} not in module"))?;
 
         if target_fi.capture_free && target_fi.fixed_arity && !has_captures {
             // Direct specialized call: individual params.
-            ensure!(kwargs.is_empty() && starred.is_none() && starstar.is_none(),
-                "M1c: kwargs/starred not supported for specialized calls");
+            ensure!(
+                kwargs.is_empty() && starred.is_none() && starstar.is_none(),
+                "M1c: kwargs/starred not supported for specialized calls"
+            );
             ensure!(args.len() == target_fi.params.len(), "M1c: arity mismatch");
-            for a in args { func.instruction(&Wasm::LocalGet(ctx.wasm_local(a.index()))); }
+            for a in args {
+                func.instruction(&Wasm::LocalGet(ctx.wasm_local(a.index())));
+            }
             func.instruction(&Wasm::Call(target_fi.wasm_idx));
             return Ok(());
         }
@@ -920,8 +1155,14 @@ fn pack_args(
     starstar: Option<Local>,
     ctx: &mut EmitCtx<'_>,
 ) -> Result<()> {
-    ensure!(starred.is_none(), "keyword/star args not yet supported in uniform calls");
-    ensure!(starstar.is_none(), "**kwargs not yet supported in uniform calls");
+    ensure!(
+        starred.is_none(),
+        "keyword/star args not yet supported in uniform calls"
+    );
+    ensure!(
+        starstar.is_none(),
+        "**kwargs not yet supported in uniform calls"
+    );
     func.instruction(&Wasm::I32Const(compound_kinds::TUPLE));
     func.instruction(&Wasm::Call(IMP_COMPOUND_BEGIN));
     // Positional args.
@@ -965,8 +1206,18 @@ fn emit_rvalue(func: &mut Function, rv: &Rvalue, ctx: &mut EmitCtx<'_>) -> Resul
             func.instruction(&Wasm::Call(IMP_UNARY_OP));
             Ok(())
         }
-        Rvalue::Tuple(elems) => emit_compound(func, compound_kinds::TUPLE, elems.iter().map(|l| l.index()), ctx),
-        Rvalue::List(elems) => emit_compound(func, compound_kinds::LIST, elems.iter().map(|l| l.index()), ctx),
+        Rvalue::Tuple(elems) => emit_compound(
+            func,
+            compound_kinds::TUPLE,
+            elems.iter().map(|l| l.index()),
+            ctx,
+        ),
+        Rvalue::List(elems) => emit_compound(
+            func,
+            compound_kinds::LIST,
+            elems.iter().map(|l| l.index()),
+            ctx,
+        ),
         Rvalue::Dict(pairs) => {
             func.instruction(&Wasm::I32Const(compound_kinds::DICT));
             func.instruction(&Wasm::Call(IMP_COMPOUND_BEGIN));
@@ -1003,7 +1254,12 @@ fn emit_rvalue(func: &mut Function, rv: &Rvalue, ctx: &mut EmitCtx<'_>) -> Resul
     }
 }
 
-fn emit_compound(func: &mut Function, kind: i32, locals: impl Iterator<Item = usize>, ctx: &mut EmitCtx<'_>) -> Result<()> {
+fn emit_compound(
+    func: &mut Function,
+    kind: i32,
+    locals: impl Iterator<Item = usize>,
+    ctx: &mut EmitCtx<'_>,
+) -> Result<()> {
     func.instruction(&Wasm::I32Const(kind));
     func.instruction(&Wasm::Call(IMP_COMPOUND_BEGIN));
     for l in locals {
@@ -1017,49 +1273,65 @@ fn emit_compound(func: &mut Function, kind: i32, locals: impl Iterator<Item = us
 fn emit_optional(func: &mut Function, op: &Option<Operand>, ctx: &mut EmitCtx<'_>) -> Result<()> {
     match op {
         Some(o) => emit_operand(func, o, ctx),
-        None => { func.instruction(&Wasm::Call(IMP_CONST_NONE)); Ok(()) }
+        None => {
+            func.instruction(&Wasm::Call(IMP_CONST_NONE));
+            Ok(())
+        }
     }
 }
 
 fn emit_operand(func: &mut Function, op: &Operand, ctx: &mut EmitCtx<'_>) -> Result<()> {
     match op {
-        Operand::Local(l) => { func.instruction(&Wasm::LocalGet(ctx.wasm_local(l.index()))); Ok(()) }
+        Operand::Local(l) => {
+            func.instruction(&Wasm::LocalGet(ctx.wasm_local(l.index())));
+            Ok(())
+        }
         Operand::Constant(Value::Int(i)) => {
             func.instruction(&Wasm::I64Const(*i));
-            func.instruction(&Wasm::Call(IMP_CONST_I64)); Ok(())
+            func.instruction(&Wasm::Call(IMP_CONST_I64));
+            Ok(())
         }
         Operand::Constant(Value::Float(f)) => {
             func.instruction(&Wasm::F64Const(wasm_encoder::Ieee64::from(*f)));
-            func.instruction(&Wasm::Call(IMP_CONST_F64)); Ok(())
+            func.instruction(&Wasm::Call(IMP_CONST_F64));
+            Ok(())
         }
         Operand::Constant(Value::Bool(b)) => {
             func.instruction(&Wasm::I32Const(*b as i32));
-            func.instruction(&Wasm::Call(IMP_CONST_BOOL)); Ok(())
+            func.instruction(&Wasm::Call(IMP_CONST_BOOL));
+            Ok(())
         }
         Operand::Constant(Value::String(s)) => {
             let id = ctx.intern_str(s);
             func.instruction(&Wasm::I32Const(id as i32));
-            func.instruction(&Wasm::Call(IMP_CONST_STR)); Ok(())
+            func.instruction(&Wasm::Call(IMP_CONST_STR));
+            Ok(())
         }
         Operand::Constant(Value::Bytes(b)) => {
             let key = b.to_vec();
-            let &offset = ctx.bytes_offsets.get(&key)
+            let &offset = ctx
+                .bytes_offsets
+                .get(&key)
                 .ok_or_else(|| anyhow::anyhow!("M1c: bytes not in data section"))?;
             func.instruction(&Wasm::I32Const(offset as i32));
             func.instruction(&Wasm::I32Const(b.len() as i32));
-            func.instruction(&Wasm::Call(IMP_CONST_BYTES)); Ok(())
+            func.instruction(&Wasm::Call(IMP_CONST_BYTES));
+            Ok(())
         }
         Operand::Constant(Value::FuncRef(idx)) => {
             func.instruction(&Wasm::I32Const(*idx as i32));
-            func.instruction(&Wasm::Call(IMP_CONST_FUNC_REF)); Ok(())
+            func.instruction(&Wasm::Call(IMP_CONST_FUNC_REF));
+            Ok(())
         }
         Operand::Constant(Value::None) => {
-            func.instruction(&Wasm::Call(IMP_CONST_NONE)); Ok(())
+            func.instruction(&Wasm::Call(IMP_CONST_NONE));
+            Ok(())
         }
         Operand::Constant(v) => bail!("M1c: constant {v:?} not supported"),
         Operand::Cell(l) => {
             func.instruction(&Wasm::LocalGet(ctx.wasm_local(l.index())));
-            func.instruction(&Wasm::Call(IMP_CELL_GET)); Ok(())
+            func.instruction(&Wasm::Call(IMP_CELL_GET));
+            Ok(())
         }
         Operand::FreeVar(idx) => {
             // Read through a free-var cell: tuple_get(env, idx) → cell; cell_get(cell).
@@ -1072,7 +1344,10 @@ fn emit_operand(func: &mut Function, op: &Operand, ctx: &mut EmitCtx<'_>) -> Res
         Operand::Copy(place) => {
             if place.projections().is_empty() {
                 match place.place_ref() {
-                    Ref::Local(l) => { func.instruction(&Wasm::LocalGet(ctx.wasm_local(l.index()))); Ok(()) }
+                    Ref::Local(l) => {
+                        func.instruction(&Wasm::LocalGet(ctx.wasm_local(l.index())));
+                        Ok(())
+                    }
                     Ref::FreeVar(idx) => {
                         // Copy(FreeVar) = the cell itself (for sub-closures).
                         func.instruction(&Wasm::LocalGet(ctx.env_local()));
@@ -1085,18 +1360,23 @@ fn emit_operand(func: &mut Function, op: &Operand, ctx: &mut EmitCtx<'_>) -> Res
                 match place.place_ref() {
                     Ref::Local(l) => {
                         func.instruction(&Wasm::LocalGet(ctx.wasm_local(l.index())));
-                        func.instruction(&Wasm::Call(IMP_CELL_GET)); Ok(())
+                        func.instruction(&Wasm::Call(IMP_CELL_GET));
+                        Ok(())
                     }
                     Ref::FreeVar(idx) => {
                         // Copy(FreeVar, Deref) = read through the cell.
                         func.instruction(&Wasm::LocalGet(ctx.env_local()));
                         func.instruction(&Wasm::I32Const(idx as i32));
                         func.instruction(&Wasm::Call(IMP_TUPLE_GET));
-                        func.instruction(&Wasm::Call(IMP_CELL_GET)); Ok(())
+                        func.instruction(&Wasm::Call(IMP_CELL_GET));
+                        Ok(())
                     }
                 }
             } else {
-                bail!("M1c: Copy with unsupported projection: {:?}", place.projections())
+                bail!(
+                    "M1c: Copy with unsupported projection: {:?}",
+                    place.projections()
+                )
             }
         }
     }
@@ -1104,13 +1384,22 @@ fn emit_operand(func: &mut Function, op: &Operand, ctx: &mut EmitCtx<'_>) -> Res
 
 fn binop_tag(op: BinOp) -> Result<i32> {
     Ok(match op {
-        BinOp::Plus => binop_tags::PLUS, BinOp::Minus => binop_tags::MINUS, BinOp::Times => binop_tags::TIMES,
-        BinOp::Div => binop_tags::DIV, BinOp::FloorDiv => binop_tags::FLOOR_DIV,
+        BinOp::Plus => binop_tags::PLUS,
+        BinOp::Minus => binop_tags::MINUS,
+        BinOp::Times => binop_tags::TIMES,
+        BinOp::Div => binop_tags::DIV,
+        BinOp::FloorDiv => binop_tags::FLOOR_DIV,
         BinOp::RemFloorDivOrStringInterpolation => binop_tags::MOD,
-        BinOp::BitwiseAnd => binop_tags::BITWISE_AND, BinOp::BitwiseOr => binop_tags::BITWISE_OR,
-        BinOp::BitwiseXor => binop_tags::BITWISE_XOR, BinOp::ShiftLeft => binop_tags::SHIFT_LEFT,
-        BinOp::ShiftRight => binop_tags::SHIFT_RIGHT, BinOp::Lt => binop_tags::LT, BinOp::Gt => binop_tags::GT,
-        BinOp::Le => binop_tags::LE, BinOp::Ge => binop_tags::GE, BinOp::Equals => binop_tags::EQUALS,
+        BinOp::BitwiseAnd => binop_tags::BITWISE_AND,
+        BinOp::BitwiseOr => binop_tags::BITWISE_OR,
+        BinOp::BitwiseXor => binop_tags::BITWISE_XOR,
+        BinOp::ShiftLeft => binop_tags::SHIFT_LEFT,
+        BinOp::ShiftRight => binop_tags::SHIFT_RIGHT,
+        BinOp::Lt => binop_tags::LT,
+        BinOp::Gt => binop_tags::GT,
+        BinOp::Le => binop_tags::LE,
+        BinOp::Ge => binop_tags::GE,
+        BinOp::Equals => binop_tags::EQUALS,
         BinOp::Neq => binop_tags::NEQ,
         _ => bail!("M1c: BinOp {op:?} not supported"),
     })
@@ -1118,8 +1407,10 @@ fn binop_tag(op: BinOp) -> Result<i32> {
 
 fn unop_tag(op: UnOp) -> Result<i32> {
     Ok(match op {
-        UnOp::Not => unop_tags::NOT, UnOp::UnaryMinus => unop_tags::UNARY_MINUS,
-        UnOp::Len => unop_tags::LEN, UnOp::UnaryPlus => unop_tags::UNARY_PLUS,
+        UnOp::Not => unop_tags::NOT,
+        UnOp::UnaryMinus => unop_tags::UNARY_MINUS,
+        UnOp::Len => unop_tags::LEN,
+        UnOp::UnaryPlus => unop_tags::UNARY_PLUS,
         UnOp::BitwiseNot => unop_tags::BITWISE_NOT,
         _ => bail!("M1c: UnOp {op:?} not supported"),
     })
@@ -1131,25 +1422,48 @@ fn collect_local_indices(block: &BlockData) -> Vec<usize> {
     let mut indices = Vec::new();
     for instr in block.instructions() {
         match instr {
-            Instruction::MakeCell(l) | Instruction::MkFunc(l, _) => { indices.push(l.index()); }
+            Instruction::MakeCell(l) | Instruction::MkFunc(l, _) => {
+                indices.push(l.index());
+            }
             Instruction::Assign(place, rv) => {
-                if let Ref::Local(l) = place.place_ref() { indices.push(l.index()); }
-                if let Some(Projection::Index(idx)) = place.projections().first() { indices.push(idx.index()); }
+                if let Ref::Local(l) = place.place_ref() {
+                    indices.push(l.index());
+                }
+                if let Some(Projection::Index(idx)) = place.projections().first() {
+                    indices.push(idx.index());
+                }
                 indices.extend(rvalue_locals(rv));
             }
-            Instruction::Eval(rv) => { indices.extend(rvalue_locals(rv)); }
+            Instruction::Eval(rv) => {
+                indices.extend(rvalue_locals(rv));
+            }
             _ => {}
         }
     }
     match block.terminator() {
-        Terminator::Call { func, args, kwargs, starred_arg, starstar_arg, destination, .. } => {
-            indices.push(func.index()); indices.push(destination.index());
+        Terminator::Call {
+            func,
+            args,
+            kwargs,
+            starred_arg,
+            starstar_arg,
+            destination,
+            ..
+        } => {
+            indices.push(func.index());
+            indices.push(destination.index());
             indices.extend(args.iter().map(|l| l.index()));
             indices.extend(kwargs.iter().map(|(_, l)| l.index()));
-            if let Some(l) = starred_arg { indices.push(l.index()); }
-            if let Some(l) = starstar_arg { indices.push(l.index()); }
+            if let Some(l) = starred_arg {
+                indices.push(l.index());
+            }
+            if let Some(l) = starstar_arg {
+                indices.push(l.index());
+            }
         }
-        Terminator::ConditionalJump { cond, .. } => { indices.extend(operand_locals(cond)); }
+        Terminator::ConditionalJump { cond, .. } => {
+            indices.extend(operand_locals(cond));
+        }
         _ => {}
     }
     indices
@@ -1159,18 +1473,29 @@ fn rvalue_locals(rv: &Rvalue) -> Vec<usize> {
     match rv {
         Rvalue::Use(op) | Rvalue::UnaryOp(_, op) => operand_locals(op),
         Rvalue::BinaryOp(_, a, b) | Rvalue::IndexGet(a, b) => {
-            let mut v = operand_locals(a); v.extend(operand_locals(b)); v
+            let mut v = operand_locals(a);
+            v.extend(operand_locals(b));
+            v
         }
         Rvalue::FieldGet(op, _) => operand_locals(op),
         Rvalue::Slice { x, lo, hi, step } => {
             let mut v = operand_locals(x);
-            if let Some(o) = lo { v.extend(operand_locals(o)); }
-            if let Some(o) = hi { v.extend(operand_locals(o)); }
-            if let Some(o) = step { v.extend(operand_locals(o)); }
+            if let Some(o) = lo {
+                v.extend(operand_locals(o));
+            }
+            if let Some(o) = hi {
+                v.extend(operand_locals(o));
+            }
+            if let Some(o) = step {
+                v.extend(operand_locals(o));
+            }
             v
         }
         Rvalue::Tuple(ls) | Rvalue::List(ls) => ls.iter().map(|l| l.index()).collect(),
-        Rvalue::Dict(pairs) => pairs.iter().flat_map(|(a, b)| [a.index(), b.index()]).collect(),
+        Rvalue::Dict(pairs) => pairs
+            .iter()
+            .flat_map(|(a, b)| [a.index(), b.index()])
+            .collect(),
     }
 }
 
@@ -1179,8 +1504,12 @@ fn operand_locals(op: &Operand) -> Vec<usize> {
         Operand::Local(l) | Operand::Cell(l) => vec![l.index()],
         Operand::Copy(place) => {
             let mut v = Vec::new();
-            if let Ref::Local(l) = place.place_ref() { v.push(l.index()); }
-            if let Some(Projection::Index(idx)) = place.projections().first() { v.push(idx.index()); }
+            if let Ref::Local(l) = place.place_ref() {
+                v.push(l.index());
+            }
+            if let Some(Projection::Index(idx)) = place.projections().first() {
+                v.push(idx.index());
+            }
             v
         }
         _ => vec![],
@@ -1195,23 +1524,33 @@ fn is_capture_free_blocks(lowered: &Lowered<'_>, blocks: &[usize]) -> bool {
         for instr in block.instructions() {
             match instr {
                 Instruction::Assign(p, rv) => {
-                    if place_uses_capture(p) || rvalue_uses_capture(rv) { return false; }
+                    if place_uses_capture(p) || rvalue_uses_capture(rv) {
+                        return false;
+                    }
                 }
-                Instruction::Eval(rv) => { if rvalue_uses_capture(rv) { return false; } }
+                Instruction::Eval(rv) if rvalue_uses_capture(rv) => {
+                    return false;
+                }
                 _ => {}
             }
         }
-        if terminator_uses_capture(block.terminator()) { return false; }
+        if terminator_uses_capture(block.terminator()) {
+            return false;
+        }
     }
     true
 }
 
-fn place_uses_capture(p: &Place) -> bool { matches!(p.place_ref(), Ref::FreeVar(_)) }
+fn place_uses_capture(p: &Place) -> bool {
+    matches!(p.place_ref(), Ref::FreeVar(_))
+}
 
 fn rvalue_uses_capture(rv: &Rvalue) -> bool {
     match rv {
         Rvalue::Use(op) | Rvalue::UnaryOp(_, op) => operand_uses_capture(op),
-        Rvalue::BinaryOp(_, a, b) | Rvalue::IndexGet(a, b) => operand_uses_capture(a) || operand_uses_capture(b),
+        Rvalue::BinaryOp(_, a, b) | Rvalue::IndexGet(a, b) => {
+            operand_uses_capture(a) || operand_uses_capture(b)
+        }
         Rvalue::FieldGet(op, _) => operand_uses_capture(op),
         Rvalue::Slice { x, lo, hi, step } => {
             operand_uses_capture(x)
@@ -1232,11 +1571,16 @@ fn operand_uses_capture(op: &Operand) -> bool {
 }
 
 fn terminator_uses_capture(t: &Terminator) -> bool {
-    match t { Terminator::ConditionalJump { cond, .. } => operand_uses_capture(cond), _ => false }
+    match t {
+        Terminator::ConditionalJump { cond, .. } => operand_uses_capture(cond),
+        _ => false,
+    }
 }
 
 fn is_fixed_arity(params: &[ParamKind]) -> bool {
-    params.iter().all(|p| matches!(p, ParamKind::Positional { .. } | ParamKind::Optional { .. }))
+    params
+        .iter()
+        .all(|p| matches!(p, ParamKind::Positional { .. } | ParamKind::Optional { .. }))
 }
 
 // ── Definite-assignment (uninitialized-use) dataflow analysis ──────────
@@ -1295,7 +1639,9 @@ fn check_function_assignment(lowered: &Lowered<'_>, fi: &FuncInfo, errors: &mut 
         .collect();
     for (abs, ld) in lowered.locals().iter().enumerate() {
         // Convert absolute index to frame-relative.
-        if abs < fi.local_offset { continue; }
+        if abs < fi.local_offset {
+            continue;
+        }
         let rel = abs - fi.local_offset;
         if ld.predeclared && rel < n_locals {
             initial.insert(rel);
@@ -1328,8 +1674,9 @@ fn check_function_assignment(lowered: &Lowered<'_>, fi: &FuncInfo, errors: &mut 
                 initial.clone()
             } else {
                 preds.get(&b).map_or(top.clone(), |ps| {
-                    ps.iter()
-                        .fold(top.clone(), |acc, &p| acc.intersection(&out_sets[&p]).copied().collect())
+                    ps.iter().fold(top.clone(), |acc, &p| {
+                        acc.intersection(&out_sets[&p]).copied().collect()
+                    })
                 })
             };
             let mut cur = new_in.clone();
@@ -1376,7 +1723,12 @@ fn check_function_assignment(lowered: &Lowered<'_>, fi: &FuncInfo, errors: &mut 
     }
 }
 
-fn report_uninitialized(lowered: &Lowered<'_>, fi: &FuncInfo, rel: usize, errors: &mut Vec<String>) {
+fn report_uninitialized(
+    lowered: &Lowered<'_>,
+    fi: &FuncInfo,
+    rel: usize,
+    errors: &mut Vec<String>,
+) {
     let abs = fi.local_offset + rel;
     let name = lowered
         .locals()
@@ -1394,7 +1746,11 @@ fn report_uninitialized(lowered: &Lowered<'_>, fi: &FuncInfo, rel: usize, errors
 fn block_successors(block: &BlockData) -> Vec<usize> {
     match block.terminator() {
         Terminator::Jump(t) => vec![t.index()],
-        Terminator::ConditionalJump { true_tgt, false_tgt, .. } => {
+        Terminator::ConditionalJump {
+            true_tgt,
+            false_tgt,
+            ..
+        } => {
             vec![true_tgt.index(), false_tgt.index()]
         }
         Terminator::Call { target, .. } => vec![target.index()],
@@ -1415,7 +1771,9 @@ fn instr_reads(instr: &Instruction) -> Vec<usize> {
         // incidental (None is acceptable) and the local is captured by nested
         // functions before the enclosing body assigns it, so we treat MakeCell
         // as write-only to avoid false positives. MkFunc/Ascribe are no-ops.
-        Instruction::MakeCell(_) | Instruction::MkFunc(_, _) | Instruction::Nop
+        Instruction::MakeCell(_)
+        | Instruction::MkFunc(_, _)
+        | Instruction::Nop
         | Instruction::Ascribe(_, _) => vec![],
     }
 }
@@ -1447,10 +1805,10 @@ fn place_reads(place: &Place) -> Vec<usize> {
 /// Locals assigned by a place (only a simple local target; projections write
 /// *through* a container/cell, not the local itself).
 fn place_writes(place: &Place) -> Vec<usize> {
-    if place.projections().is_empty() {
-        if let Ref::Local(l) = place.place_ref() {
-            return vec![l.index()];
-        }
+    if place.projections().is_empty()
+        && let Ref::Local(l) = place.place_ref()
+    {
+        return vec![l.index()];
     }
     vec![]
 }
@@ -1458,7 +1816,14 @@ fn place_writes(place: &Place) -> Vec<usize> {
 /// Locals read by a terminator.
 fn term_reads(term: &Terminator) -> Vec<usize> {
     match term {
-        Terminator::Call { func, args, kwargs, starred_arg, starstar_arg, .. } => {
+        Terminator::Call {
+            func,
+            args,
+            kwargs,
+            starred_arg,
+            starstar_arg,
+            ..
+        } => {
             let mut v = vec![func.index()];
             v.extend(args.iter().map(|l| l.index()));
             v.extend(kwargs.iter().map(|(_, l)| l.index()));

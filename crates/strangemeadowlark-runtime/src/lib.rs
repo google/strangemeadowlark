@@ -33,7 +33,7 @@
 
 #![allow(dead_code)]
 
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -77,11 +77,16 @@ pub struct LocalSpawnRunner;
 
 impl SpawnRunner for LocalSpawnRunner {
     fn run(&self, action: &Action) -> Result<SpawnResult> {
-        ensure!(!action.command.is_empty(), "empty command for action {}", action.id);
+        ensure!(
+            !action.command.is_empty(),
+            "empty command for action {}",
+            action.id
+        );
         let mut cmd = Command::new(&action.command[0]);
         cmd.args(&action.command[1..]);
         cmd.current_dir(&action.working_dir);
-        let output = cmd.output()
+        let output = cmd
+            .output()
             .with_context(|| format!("failed to spawn: {:?}", action.command))?;
         Ok(SpawnResult {
             action_id: action.id.clone(),
@@ -99,9 +104,17 @@ pub struct SandboxSpawnRunner {
     inner: LocalSpawnRunner,
 }
 
+impl Default for SandboxSpawnRunner {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SandboxSpawnRunner {
     pub fn new() -> Self {
-        SandboxSpawnRunner { inner: LocalSpawnRunner }
+        SandboxSpawnRunner {
+            inner: LocalSpawnRunner,
+        }
     }
 }
 
@@ -136,10 +149,10 @@ impl ActionGraph {
         let mut deps = vec![HashSet::new(); actions.len()];
         for (i, a) in actions.iter().enumerate() {
             for inp in &a.inputs {
-                if let Some(&j) = output_map.get(inp) {
-                    if i != j {
-                        deps[i].insert(j);
-                    }
+                if let Some(&j) = output_map.get(inp)
+                    && i != j
+                {
+                    deps[i].insert(j);
                 }
             }
         }
@@ -209,7 +222,9 @@ pub fn execute_graph(
         if result.exit_code != 0 {
             bail!(
                 "action {} failed (exit {}):\n{}",
-                action.id, result.exit_code, result.stderr
+                action.id,
+                result.exit_code,
+                result.stderr
             );
         }
         results.push(result);
@@ -225,17 +240,26 @@ fn is_cache_hit(action: &Action, workdir: &Path) -> bool {
         }
     }
     // All inputs must be older than all outputs (mtime-based).
-    let out_mtime = action.outputs.iter()
-        .filter_map(|o| workdir.join(o).metadata().ok().and_then(|m| m.modified().ok()))
+    let out_mtime = action
+        .outputs
+        .iter()
+        .filter_map(|o| {
+            workdir
+                .join(o)
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+        })
         .min();
-    let Some(min_out) = out_mtime else { return false; };
+    let Some(min_out) = out_mtime else {
+        return false;
+    };
     for inp in &action.inputs {
-        if let Ok(meta) = workdir.join(inp).metadata() {
-            if let Ok(mtime) = meta.modified() {
-                if mtime > min_out {
-                    return false;
-                }
-            }
+        if let Ok(meta) = workdir.join(inp).metadata()
+            && let Ok(mtime) = meta.modified()
+            && mtime > min_out
+        {
+            return false;
         }
     }
     true
@@ -247,7 +271,6 @@ fn is_cache_hit(action: &Action, workdir: &Path) -> bool {
 mod tests {
     use super::*;
     use std::fs;
-    use std::io::Write;
 
     #[test]
     fn local_spawn_runs_echo() {
@@ -269,33 +292,63 @@ mod tests {
     fn topological_sort_orders_deps() {
         let actions = vec![
             Action {
-                id: "link".into(), target: "//:app".into(),
+                id: "link".into(),
+                target: "//:app".into(),
                 inputs: vec!["a.o".into(), "b.o".into()],
                 outputs: vec!["app".into()],
-                command: vec!["gcc".into(), "-o".into(), "app".into(), "a.o".into(), "b.o".into()],
+                command: vec![
+                    "gcc".into(),
+                    "-o".into(),
+                    "app".into(),
+                    "a.o".into(),
+                    "b.o".into(),
+                ],
                 working_dir: PathBuf::from("."),
             },
             Action {
-                id: "compile_a".into(), target: "//:a".into(),
+                id: "compile_a".into(),
+                target: "//:a".into(),
                 inputs: vec!["a.c".into()],
                 outputs: vec!["a.o".into()],
-                command: vec!["gcc".into(), "-c".into(), "a.c".into(), "-o".into(), "a.o".into()],
+                command: vec![
+                    "gcc".into(),
+                    "-c".into(),
+                    "a.c".into(),
+                    "-o".into(),
+                    "a.o".into(),
+                ],
                 working_dir: PathBuf::from("."),
             },
             Action {
-                id: "compile_b".into(), target: "//:b".into(),
+                id: "compile_b".into(),
+                target: "//:b".into(),
                 inputs: vec!["b.c".into()],
                 outputs: vec!["b.o".into()],
-                command: vec!["gcc".into(), "-c".into(), "b.c".into(), "-o".into(), "b.o".into()],
+                command: vec![
+                    "gcc".into(),
+                    "-c".into(),
+                    "b.c".into(),
+                    "-o".into(),
+                    "b.o".into(),
+                ],
                 working_dir: PathBuf::from("."),
             },
         ];
         let graph = ActionGraph::new(actions);
         let order = graph.topological_sort().unwrap();
         // link depends on compile_a and compile_b, so it must come last.
-        let link_pos = order.iter().position(|&i| graph.actions()[i].id == "link").unwrap();
-        let compile_a_pos = order.iter().position(|&i| graph.actions()[i].id == "compile_a").unwrap();
-        let compile_b_pos = order.iter().position(|&i| graph.actions()[i].id == "compile_b").unwrap();
+        let link_pos = order
+            .iter()
+            .position(|&i| graph.actions()[i].id == "link")
+            .unwrap();
+        let compile_a_pos = order
+            .iter()
+            .position(|&i| graph.actions()[i].id == "compile_a")
+            .unwrap();
+        let compile_b_pos = order
+            .iter()
+            .position(|&i| graph.actions()[i].id == "compile_b")
+            .unwrap();
         assert!(link_pos > compile_a_pos);
         assert!(link_pos > compile_b_pos);
     }
@@ -304,14 +357,20 @@ mod tests {
     fn cycle_detection() {
         let actions = vec![
             Action {
-                id: "a".into(), target: "//:a".into(),
-                inputs: vec!["b.out".into()], outputs: vec!["a.out".into()],
-                command: vec!["true".into()], working_dir: PathBuf::from("."),
+                id: "a".into(),
+                target: "//:a".into(),
+                inputs: vec!["b.out".into()],
+                outputs: vec!["a.out".into()],
+                command: vec!["true".into()],
+                working_dir: PathBuf::from("."),
             },
             Action {
-                id: "b".into(), target: "//:b".into(),
-                inputs: vec!["a.out".into()], outputs: vec!["b.out".into()],
-                command: vec!["true".into()], working_dir: PathBuf::from("."),
+                id: "b".into(),
+                target: "//:b".into(),
+                inputs: vec!["a.out".into()],
+                outputs: vec!["b.out".into()],
+                command: vec!["true".into()],
+                working_dir: PathBuf::from("."),
             },
         ];
         let graph = ActionGraph::new(actions);
@@ -328,14 +387,22 @@ mod tests {
 
         let actions = vec![
             Action {
-                id: "compile_main".into(), target: "//:hello".into(),
+                id: "compile_main".into(),
+                target: "//:hello".into(),
                 inputs: vec!["main.c".into()],
                 outputs: vec!["main.o".into()],
-                command: vec!["cc".into(), "-c".into(), "main.c".into(), "-o".into(), "main.o".into()],
+                command: vec![
+                    "cc".into(),
+                    "-c".into(),
+                    "main.c".into(),
+                    "-o".into(),
+                    "main.o".into(),
+                ],
                 working_dir: dir.to_path_buf(),
             },
             Action {
-                id: "link_hello".into(), target: "//:hello".into(),
+                id: "link_hello".into(),
+                target: "//:hello".into(),
                 inputs: vec!["main.o".into()],
                 outputs: vec!["hello".into()],
                 command: vec!["cc".into(), "-o".into(), "hello".into(), "main.o".into()],

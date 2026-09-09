@@ -210,7 +210,11 @@ impl<'ast, 'w> Printer<'ast, 'w> {
                 self.write(&token.to_string())?;
             }
             StmtData::DefStmt {
-                name, params, return_type, body, ..
+                name,
+                params,
+                return_type,
+                body,
+                ..
             } => {
                 let is_module = self.current_indent == 0;
                 self.write(&format!("def {}(", name.name))?;
@@ -460,7 +464,12 @@ impl<'ast, 'w> Printer<'ast, 'w> {
                 self.print_expr(y)?;
                 self.write("]")?;
             }
-            ExprData::LambdaExpr { params, return_type, body, .. } => {
+            ExprData::LambdaExpr {
+                params,
+                return_type,
+                body,
+                ..
+            } => {
                 self.write("lambda ")?;
                 self.print_comma_separated(params.iter())?;
                 if let Some(rt) = return_type {

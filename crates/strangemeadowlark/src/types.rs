@@ -61,12 +61,16 @@ impl StaticType {
             TypeExpr::Str => StaticType::Str,
             TypeExpr::Label => StaticType::Label,
             TypeExpr::List(elem) => StaticType::List(Box::new(StaticType::from_type_expr(elem))),
-            TypeExpr::Dict(key, val) => {
-                StaticType::Dict(Box::new(StaticType::from_type_expr(key)), Box::new(StaticType::from_type_expr(val)))
-            }
-            TypeExpr::Tuple(elems) => {
-                StaticType::Tuple(elems.iter().map(|e| StaticType::from_type_expr(e)).collect())
-            }
+            TypeExpr::Dict(key, val) => StaticType::Dict(
+                Box::new(StaticType::from_type_expr(key)),
+                Box::new(StaticType::from_type_expr(val)),
+            ),
+            TypeExpr::Tuple(elems) => StaticType::Tuple(
+                elems
+                    .iter()
+                    .map(|e| StaticType::from_type_expr(e))
+                    .collect(),
+            ),
             TypeExpr::Any => StaticType::Any,
             TypeExpr::Name(ident) => StaticType::Record(ident.name.to_string()),
         }
@@ -86,8 +90,7 @@ impl StaticType {
                 ak.is_consistent_with(bk) && av.is_consistent_with(bv)
             }
             (StaticType::Tuple(a), StaticType::Tuple(b)) => {
-                a.len() == b.len()
-                    && a.iter().zip(b.iter()).all(|(x, y)| x.is_consistent_with(y))
+                a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.is_consistent_with(y))
             }
             (StaticType::Record(a), StaticType::Record(b)) => a == b,
             _ => self == other,
@@ -196,7 +199,10 @@ mod tests {
         use crate::syntax::Ident;
 
         assert_eq!(StaticType::from_type_expr(&TypeExpr::Int), StaticType::Int);
-        assert_eq!(StaticType::from_type_expr(&TypeExpr::Label), StaticType::Label);
+        assert_eq!(
+            StaticType::from_type_expr(&TypeExpr::Label),
+            StaticType::Label
+        );
         assert_eq!(StaticType::from_type_expr(&TypeExpr::Any), StaticType::Any);
         assert_eq!(
             StaticType::from_type_expr(&TypeExpr::List(&TypeExpr::Int)),

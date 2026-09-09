@@ -91,8 +91,8 @@ impl<'a> Module<'a> {
 // A Function contains resolver information about a named or anonymous function.
 // The resolver populates the Function field of each syntax.DefStmt and syntax.LambdaExpr.
 pub struct Function<'a> {
-    pub pos: Position,              // of DEF or LAMBDA
-    pub name: &'a str,              // name of def, or "lambda"
+    pub pos: Position,                                        // of DEF or LAMBDA
+    pub name: &'a str,                                        // name of def, or "lambda"
     pub params: &'a [&'a Expr<'a>], // param = ident | ident=expr | * | *ident | **ident
     pub body: &'a [&'a Stmt<'a>],   // contains synthetic 'return expr' for lambda
     pub return_type: Option<&'a crate::syntax::TypeExpr<'a>>, // return type annotation

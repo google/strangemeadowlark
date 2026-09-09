@@ -324,7 +324,11 @@ impl Display for StmtData<'_> {
             ),
             StmtData::BranchStmt { token, .. } => write!(f, "(BranchStmt Token={token})"),
             StmtData::DefStmt {
-                name, params, return_type, body, ..
+                name,
+                params,
+                return_type,
+                body,
+                ..
             } => {
                 write!(f, "(DefStmt Name={} Params=(", name.name)?;
                 for p in params.iter() {
@@ -348,9 +352,7 @@ impl Display for StmtData<'_> {
                 }
                 write!(f, "))")
             }
-            StmtData::WhileStmt {
-                cond: _, body: _, ..
-            } => todo!(),
+            StmtData::WhileStmt { .. } => todo!(),
             StmtData::IfStmt {
                 cond,
                 then_arm,
@@ -721,7 +723,12 @@ impl Display for ExprData<'_> {
             ExprData::IndexExpr { x, y, .. } => {
                 write!(f, "(IndexExpr X={} Y={})", x.data, y.data)
             }
-            ExprData::LambdaExpr { params, return_type, body, .. } => {
+            ExprData::LambdaExpr {
+                params,
+                return_type,
+                body,
+                ..
+            } => {
                 write!(f, "(LambdaExpr Params=(")?;
                 for param in params.iter() {
                     write!(f, "{},", param.data)?;
@@ -776,7 +783,11 @@ impl Display for ExprData<'_> {
                 ..
             } => {
                 if let Some(default) = default {
-                    write!(f, "(TypedParam Name={} TypeAnn={} Default={})", name.name, type_ann, default.data)
+                    write!(
+                        f,
+                        "(TypedParam Name={} TypeAnn={} Default={})",
+                        name.name, type_ann, default.data
+                    )
                 } else {
                     write!(f, "(TypedParam Name={} TypeAnn={})", name.name, type_ann)
                 }

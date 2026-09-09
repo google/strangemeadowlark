@@ -5,3 +5,6 @@ crates/*/target
 # Cargo.lock is ignored for now (library workspace). Revisit (track it) once
 # the driver binary stabilizes.
 Cargo.lock
+**.swp
+**.swo
+**.swn

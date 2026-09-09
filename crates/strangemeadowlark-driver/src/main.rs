@@ -27,6 +27,8 @@
 
 fn main() -> anyhow::Result<()> {
     println!("strangemeadowlark-driver (skeleton, M0a)");
-    println!("  workspace: strangemeadowlark + strangemeadowlark-codegen + strangemeadowlark-mangle + strangemeadowlark-runtime");
+    println!(
+        "  workspace: strangemeadowlark + strangemeadowlark-codegen + strangemeadowlark-mangle + strangemeadowlark-runtime"
+    );
     Ok(())
 }

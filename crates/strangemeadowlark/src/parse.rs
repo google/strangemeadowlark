@@ -926,8 +926,7 @@ impl<'arena> Parser<'arena> {
                     id: self.next_expr_id(),
                     span: Span {
                         start: id.name_pos,
-                        end: default
-                            .map_or(self.pos, |d: ExprRef<'arena>| d.span.end),
+                        end: default.map_or(self.pos, |d: ExprRef<'arena>| d.span.end),
                     },
                     data: ExprData::TypedParam {
                         name: id,
@@ -1727,10 +1726,11 @@ impl<'arena> Parser<'arena> {
             let mut associated_node_id = None;
             for node in node_it {
                 if let Some(span) = node.span()
-                    && span.end.line == c.start.line {
-                        associated_node_id = node.id();
-                        break; // Stop at first (outermost) match
-                    }
+                    && span.end.line == c.start.line
+                {
+                    associated_node_id = node.id();
+                    break; // Stop at first (outermost) match
+                }
             }
             if let Some(id) = associated_node_id {
                 self.comments_suffix.entry(id).or_default().push(idx);
@@ -2136,32 +2136,58 @@ foo() #Suffix
         // Simple typed params
         let result = super::parse(&arena, "def f(x: int, y: str) -> bool:\n  pass")?;
         let s = format!("{}", result.stmts[0].data);
-        assert_that!(s, eq("(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=int),(TypedParam Name=y TypeAnn=str),) ReturnType=bool Body=((BranchStmt Token=pass),))"));
+        assert_that!(
+            s,
+            eq(
+                "(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=int),(TypedParam Name=y TypeAnn=str),) ReturnType=bool Body=((BranchStmt Token=pass),))"
+            )
+        );
 
         // Typed param with default
         let result = super::parse(&arena, "def f(x: int = 0): pass")?;
         let s = format!("{}", result.stmts[0].data);
-        assert_that!(s, eq("(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=int Default=0),) Body=((BranchStmt Token=pass),))"));
+        assert_that!(
+            s,
+            eq(
+                "(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=int Default=0),) Body=((BranchStmt Token=pass),))"
+            )
+        );
 
         // No return type
         let result = super::parse(&arena, "def f(x: int): pass")?;
         let s = format!("{}", result.stmts[0].data);
-        assert_that!(s, eq("(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=int),) Body=((BranchStmt Token=pass),))"));
+        assert_that!(
+            s,
+            eq(
+                "(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=int),) Body=((BranchStmt Token=pass),))"
+            )
+        );
 
         // Mix of typed and untyped
         let result = super::parse(&arena, "def f(x: int, y): pass")?;
         let s = format!("{}", result.stmts[0].data);
-        assert_that!(s, eq("(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=int),y,) Body=((BranchStmt Token=pass),))"));
+        assert_that!(
+            s,
+            eq(
+                "(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=int),y,) Body=((BranchStmt Token=pass),))"
+            )
+        );
 
         // Return type only, no typed params
         let result = super::parse(&arena, "def f(x, y) -> int: pass")?;
         let s = format!("{}", result.stmts[0].data);
-        assert_that!(s, eq("(DefStmt Name=f Params=(x,y,) ReturnType=int Body=((BranchStmt Token=pass),))"));
+        assert_that!(
+            s,
+            eq("(DefStmt Name=f Params=(x,y,) ReturnType=int Body=((BranchStmt Token=pass),))")
+        );
 
         // Untyped (backward compatible)
         let result = super::parse(&arena, "def f(x, y): pass")?;
         let s = format!("{}", result.stmts[0].data);
-        assert_that!(s, eq("(DefStmt Name=f Params=(x,y,) Body=((BranchStmt Token=pass),))"));
+        assert_that!(
+            s,
+            eq("(DefStmt Name=f Params=(x,y,) Body=((BranchStmt Token=pass),))")
+        );
 
         Ok(())
     }
@@ -2173,42 +2199,80 @@ foo() #Suffix
         // list type
         let result = super::parse(&arena, "def f(x: list[int]): pass")?;
         let s = format!("{}", result.stmts[0].data);
-        assert_that!(s, eq("(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=list[int]),) Body=((BranchStmt Token=pass),))"));
+        assert_that!(
+            s,
+            eq(
+                "(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=list[int]),) Body=((BranchStmt Token=pass),))"
+            )
+        );
 
         // dict type
         let result = super::parse(&arena, "def f(x: dict[str, int]): pass")?;
         let s = format!("{}", result.stmts[0].data);
-        assert_that!(s, eq("(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=dict[str, int]),) Body=((BranchStmt Token=pass),))"));
+        assert_that!(
+            s,
+            eq(
+                "(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=dict[str, int]),) Body=((BranchStmt Token=pass),))"
+            )
+        );
 
         // tuple type
         let result = super::parse(&arena, "def f(x: tuple[int, str]): pass")?;
         let s = format!("{}", result.stmts[0].data);
-        assert_that!(s, eq("(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=tuple[int, str]),) Body=((BranchStmt Token=pass),))"));
+        assert_that!(
+            s,
+            eq(
+                "(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=tuple[int, str]),) Body=((BranchStmt Token=pass),))"
+            )
+        );
 
         // label type
         let result = super::parse(&arena, "def f(target: label): pass")?;
         let s = format!("{}", result.stmts[0].data);
-        assert_that!(s, eq("(DefStmt Name=f Params=((TypedParam Name=target TypeAnn=label),) Body=((BranchStmt Token=pass),))"));
+        assert_that!(
+            s,
+            eq(
+                "(DefStmt Name=f Params=((TypedParam Name=target TypeAnn=label),) Body=((BranchStmt Token=pass),))"
+            )
+        );
 
         // Any type
         let result = super::parse(&arena, "def f(x: Any): pass")?;
         let s = format!("{}", result.stmts[0].data);
-        assert_that!(s, eq("(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=Any),) Body=((BranchStmt Token=pass),))"));
+        assert_that!(
+            s,
+            eq(
+                "(DefStmt Name=f Params=((TypedParam Name=x TypeAnn=Any),) Body=((BranchStmt Token=pass),))"
+            )
+        );
 
         // Nested: list[label]
         let result = super::parse(&arena, "def f(deps: list[label]): pass")?;
         let s = format!("{}", result.stmts[0].data);
-        assert_that!(s, eq("(DefStmt Name=f Params=((TypedParam Name=deps TypeAnn=list[label]),) Body=((BranchStmt Token=pass),))"));
+        assert_that!(
+            s,
+            eq(
+                "(DefStmt Name=f Params=((TypedParam Name=deps TypeAnn=list[label]),) Body=((BranchStmt Token=pass),))"
+            )
+        );
 
         // Named type (record name)
         let result = super::parse(&arena, "def f(p: Point): pass")?;
         let s = format!("{}", result.stmts[0].data);
-        assert_that!(s, eq("(DefStmt Name=f Params=((TypedParam Name=p TypeAnn=Point),) Body=((BranchStmt Token=pass),))"));
+        assert_that!(
+            s,
+            eq(
+                "(DefStmt Name=f Params=((TypedParam Name=p TypeAnn=Point),) Body=((BranchStmt Token=pass),))"
+            )
+        );
 
         // None type
         let result = super::parse(&arena, "def f() -> None: pass")?;
         let s = format!("{}", result.stmts[0].data);
-        assert_that!(s, eq("(DefStmt Name=f Params=() ReturnType=None Body=((BranchStmt Token=pass),))"));
+        assert_that!(
+            s,
+            eq("(DefStmt Name=f Params=() ReturnType=None Body=((BranchStmt Token=pass),))")
+        );
 
         Ok(())
     }
@@ -2220,12 +2284,18 @@ foo() #Suffix
         // Lambda with return type (unparenthesized)
         let result = super::parse_expr(&arena, "lambda x -> int: x + 1")?;
         let s = format!("{}", result.data);
-        assert_that!(s, eq("(LambdaExpr Params=(x,) ReturnType=int Body=(BinaryExpr X=x Op=+ Y=1))"));
+        assert_that!(
+            s,
+            eq("(LambdaExpr Params=(x,) ReturnType=int Body=(BinaryExpr X=x Op=+ Y=1))")
+        );
 
         // Lambda without return type (backward compatible)
         let result = super::parse_expr(&arena, "lambda x: x + 1")?;
         let s = format!("{}", result.data);
-        assert_that!(s, eq("(LambdaExpr Params=(x,) Body=(BinaryExpr X=x Op=+ Y=1))"));
+        assert_that!(
+            s,
+            eq("(LambdaExpr Params=(x,) Body=(BinaryExpr X=x Op=+ Y=1))")
+        );
 
         // Lambda no params, with return type
         let result = super::parse_expr(&arena, "lambda -> int: 42")?;
@@ -2235,37 +2305,70 @@ foo() #Suffix
         // Parenthesized typed params: lambda (x: int) -> int: ...
         let result = super::parse_expr(&arena, "lambda (x: int) -> int: x + 1")?;
         let s = format!("{}", result.data);
-        assert_that!(s, eq("(LambdaExpr Params=((TypedParam Name=x TypeAnn=int),) ReturnType=int Body=(BinaryExpr X=x Op=+ Y=1))"));
+        assert_that!(
+            s,
+            eq(
+                "(LambdaExpr Params=((TypedParam Name=x TypeAnn=int),) ReturnType=int Body=(BinaryExpr X=x Op=+ Y=1))"
+            )
+        );
 
         // Parenthesized typed params without return type
         let result = super::parse_expr(&arena, "lambda (x: int): x + 1")?;
         let s = format!("{}", result.data);
-        assert_that!(s, eq("(LambdaExpr Params=((TypedParam Name=x TypeAnn=int),) Body=(BinaryExpr X=x Op=+ Y=1))"));
+        assert_that!(
+            s,
+            eq(
+                "(LambdaExpr Params=((TypedParam Name=x TypeAnn=int),) Body=(BinaryExpr X=x Op=+ Y=1))"
+            )
+        );
 
         // Parenthesized multiple typed params
         let result = super::parse_expr(&arena, "lambda (x: int, y: str) -> bool: True")?;
         let s = format!("{}", result.data);
-        assert_that!(s, eq("(LambdaExpr Params=((TypedParam Name=x TypeAnn=int),(TypedParam Name=y TypeAnn=str),) ReturnType=bool Body=True)"));
+        assert_that!(
+            s,
+            eq(
+                "(LambdaExpr Params=((TypedParam Name=x TypeAnn=int),(TypedParam Name=y TypeAnn=str),) ReturnType=bool Body=True)"
+            )
+        );
 
         // Parenthesized typed param with default
         let result = super::parse_expr(&arena, "lambda (x: int = 0): x + 1")?;
         let s = format!("{}", result.data);
-        assert_that!(s, eq("(LambdaExpr Params=((TypedParam Name=x TypeAnn=int Default=0),) Body=(BinaryExpr X=x Op=+ Y=1))"));
+        assert_that!(
+            s,
+            eq(
+                "(LambdaExpr Params=((TypedParam Name=x TypeAnn=int Default=0),) Body=(BinaryExpr X=x Op=+ Y=1))"
+            )
+        );
 
         // Parenthesized untyped params (parens without type annotations)
         let result = super::parse_expr(&arena, "lambda (x, y): x + y")?;
         let s = format!("{}", result.data);
-        assert_that!(s, eq("(LambdaExpr Params=(x,y,) Body=(BinaryExpr X=x Op=+ Y=y))"));
+        assert_that!(
+            s,
+            eq("(LambdaExpr Params=(x,y,) Body=(BinaryExpr X=x Op=+ Y=y))")
+        );
 
         // Mix of typed and untyped in parenthesized params
         let result = super::parse_expr(&arena, "lambda (x: int, y): x + y")?;
         let s = format!("{}", result.data);
-        assert_that!(s, eq("(LambdaExpr Params=((TypedParam Name=x TypeAnn=int),y,) Body=(BinaryExpr X=x Op=+ Y=y))"));
+        assert_that!(
+            s,
+            eq(
+                "(LambdaExpr Params=((TypedParam Name=x TypeAnn=int),y,) Body=(BinaryExpr X=x Op=+ Y=y))"
+            )
+        );
 
         // Parenthesized with complex type: list[label]
         let result = super::parse_expr(&arena, "lambda (deps: list[label]) -> int: len(deps)")?;
         let s = format!("{}", result.data);
-        assert_that!(s, eq("(LambdaExpr Params=((TypedParam Name=deps TypeAnn=list[label]),) ReturnType=int Body=(CallExpr Fn=len Args=(deps,)))"));
+        assert_that!(
+            s,
+            eq(
+                "(LambdaExpr Params=((TypedParam Name=deps TypeAnn=list[label]),) ReturnType=int Body=(CallExpr Fn=len Args=(deps,)))"
+            )
+        );
 
         // Empty parenthesized params
         let result = super::parse_expr(&arena, "lambda () -> int: 42")?;

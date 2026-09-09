@@ -51,24 +51,39 @@ fn build_fact_store() -> MemStore {
     store.create_relation("provider");
 
     // action(ActionId, Label, Kind, Command)
-    store.insert("action", vec![
-        MangleValue::String("act_util_0".into()),
-        MangleValue::String("//lib:util".into()),
-        MangleValue::String("compile".into()),
-        MangleValue::String("gcc -c util.c -o util.o".into()),
-    ]).unwrap();
-    store.insert("action", vec![
-        MangleValue::String("act_core_0".into()),
-        MangleValue::String("//lib:core".into()),
-        MangleValue::String("compile".into()),
-        MangleValue::String("gcc -c core.c -o core.o".into()),
-    ]).unwrap();
-    store.insert("action", vec![
-        MangleValue::String("act_main_0".into()),
-        MangleValue::String("//app:main".into()),
-        MangleValue::String("link".into()),
-        MangleValue::String("gcc -o main main.o core.o util.o".into()),
-    ]).unwrap();
+    store
+        .insert(
+            "action",
+            vec![
+                MangleValue::String("act_util_0".into()),
+                MangleValue::String("//lib:util".into()),
+                MangleValue::String("compile".into()),
+                MangleValue::String("gcc -c util.c -o util.o".into()),
+            ],
+        )
+        .unwrap();
+    store
+        .insert(
+            "action",
+            vec![
+                MangleValue::String("act_core_0".into()),
+                MangleValue::String("//lib:core".into()),
+                MangleValue::String("compile".into()),
+                MangleValue::String("gcc -c core.c -o core.o".into()),
+            ],
+        )
+        .unwrap();
+    store
+        .insert(
+            "action",
+            vec![
+                MangleValue::String("act_main_0".into()),
+                MangleValue::String("//app:main".into()),
+                MangleValue::String("link".into()),
+                MangleValue::String("gcc -o main main.o core.o util.o".into()),
+            ],
+        )
+        .unwrap();
 
     // action_input(ActionId, Artifact)
     insert_str_pair(&mut store, "action_input", "act_util_0", "util.c");
@@ -81,26 +96,38 @@ fn build_fact_store() -> MemStore {
     insert_str_pair(&mut store, "action_output", "act_main_0", "main");
 
     // provider(Label, ProviderKey, Value)
-    store.insert("provider", vec![
-        MangleValue::String("//lib:util".into()),
-        MangleValue::String("CcInfo".into()),
-        MangleValue::String("util.o".into()),
-    ]).unwrap();
-    store.insert("provider", vec![
-        MangleValue::String("//lib:core".into()),
-        MangleValue::String("CcInfo".into()),
-        MangleValue::String("core.o".into()),
-    ]).unwrap();
+    store
+        .insert(
+            "provider",
+            vec![
+                MangleValue::String("//lib:util".into()),
+                MangleValue::String("CcInfo".into()),
+                MangleValue::String("util.o".into()),
+            ],
+        )
+        .unwrap();
+    store
+        .insert(
+            "provider",
+            vec![
+                MangleValue::String("//lib:core".into()),
+                MangleValue::String("CcInfo".into()),
+                MangleValue::String("core.o".into()),
+            ],
+        )
+        .unwrap();
 
     store.merge_deltas();
     store
 }
 
 fn insert_str_pair(store: &mut MemStore, rel: &str, a: &str, b: &str) {
-    store.insert(rel, vec![
-        MangleValue::String(a.into()),
-        MangleValue::String(b.into()),
-    ]).unwrap();
+    store
+        .insert(
+            rel,
+            vec![MangleValue::String(a.into()), MangleValue::String(b.into())],
+        )
+        .unwrap();
 }
 
 fn run_query(store: MemStore, query: &str) -> Result<HashMap<String, Vec<Vec<MangleValue>>>> {
@@ -118,17 +145,31 @@ fn run_query(store: MemStore, query: &str) -> Result<HashMap<String, Vec<Vec<Man
     Ok(results)
 }
 
-fn assert_str_results(results: &HashMap<String, Vec<Vec<MangleValue>>>, rel: &str, expected: &[&[&str]]) {
-    let tuples = results.get(rel).unwrap_or_else(|| panic!("relation '{rel}' not in results"));
-    let mut actual: Vec<Vec<String>> = tuples.iter().map(|t| {
-        t.iter().map(|v| match v {
-            MangleValue::String(s) => s.clone(),
-            MangleValue::Number(n) => n.to_string(),
-            _ => format!("{v:?}"),
-        }).collect()
-    }).collect();
+fn assert_str_results(
+    results: &HashMap<String, Vec<Vec<MangleValue>>>,
+    rel: &str,
+    expected: &[&[&str]],
+) {
+    let tuples = results
+        .get(rel)
+        .unwrap_or_else(|| panic!("relation '{rel}' not in results"));
+    let mut actual: Vec<Vec<String>> = tuples
+        .iter()
+        .map(|t| {
+            t.iter()
+                .map(|v| match v {
+                    MangleValue::String(s) => s.clone(),
+                    MangleValue::Number(n) => n.to_string(),
+                    _ => format!("{v:?}"),
+                })
+                .collect()
+        })
+        .collect();
     actual.sort();
-    let mut exp: Vec<Vec<String>> = expected.iter().map(|t| t.iter().map(|s| s.to_string()).collect()).collect();
+    let mut exp: Vec<Vec<String>> = expected
+        .iter()
+        .map(|t| t.iter().map(|s| s.to_string()).collect())
+        .collect();
     exp.sort();
     assert_eq!(actual, exp, "relation '{rel}' mismatch");
 }
@@ -156,18 +197,26 @@ fn query_transitive_deps() -> Result<()> {
     let results = run_query(store, query)?;
 
     // //app:main transitively depends on core and util.
-    let main_deps: Vec<String> = results["trans_dep"].iter()
+    let main_deps: Vec<String> = results["trans_dep"]
+        .iter()
         .filter(|t| t[0] == MangleValue::String("//app:main".into()))
-        .map(|t| match &t[1] { MangleValue::String(s) => s.clone(), _ => String::new() })
+        .map(|t| match &t[1] {
+            MangleValue::String(s) => s.clone(),
+            _ => String::new(),
+        })
         .collect();
     let mut main_deps_sorted = main_deps.clone();
     main_deps_sorted.sort();
     assert_eq!(main_deps_sorted, vec!["//lib:core", "//lib:util"]);
 
     // //lib:core depends on util.
-    let core_deps: Vec<String> = results["trans_dep"].iter()
+    let core_deps: Vec<String> = results["trans_dep"]
+        .iter()
         .filter(|t| t[0] == MangleValue::String("//lib:core".into()))
-        .map(|t| match &t[1] { MangleValue::String(s) => s.clone(), _ => String::new() })
+        .map(|t| match &t[1] {
+            MangleValue::String(s) => s.clone(),
+            _ => String::new(),
+        })
         .collect();
     assert_eq!(core_deps, vec!["//lib:util"]);
 
@@ -194,7 +243,11 @@ fn query_actions_for_target() -> Result<()> {
         target_action(ActionId, Kind, Cmd) :- action(ActionId, "//app:main", Kind, Cmd).
     "#;
     let results = run_query(store, query)?;
-    assert_str_results(&results, "target_action", &[&["act_main_0", "link", "gcc -o main main.o core.o util.o"]]);
+    assert_str_results(
+        &results,
+        "target_action",
+        &[&["act_main_0", "link", "gcc -o main main.o core.o util.o"]],
+    );
     Ok(())
 }
 

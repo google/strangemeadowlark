@@ -26,8 +26,8 @@ mod quote;
 mod resolve;
 mod scan;
 mod syntax;
-pub mod types;
 mod token;
+pub mod types;
 mod value;
 mod walk;
 
@@ -36,8 +36,8 @@ use id_gen::ID_GEN;
 pub use arena::Arena;
 pub use binding::{Binding, BindingIndex, Function, Module, Scope};
 pub use mir::{
-    BinOp, Block, BlockData, FuncDescriptor, Instruction, Local, LocalDef, Lowered, MirBuilder,
-    Operand, ParamKind, Place, Projection, Ref, Rvalue, Terminator, UnOp, LOCAL_RETURN,
+    BinOp, Block, BlockData, FuncDescriptor, Instruction, LOCAL_RETURN, Local, LocalDef, Lowered,
+    MirBuilder, Operand, ParamKind, Place, Projection, Ref, Rvalue, Terminator, UnOp,
 };
 pub use parse::{Mode, ParseError, parse, parse_expr, parse_with_mode};
 pub use print::Printer;

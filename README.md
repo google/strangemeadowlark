@@ -1,13 +1,14 @@
-This package implements parsing and name resolution for the Starlark language.
-Starlark is a dialect of Python intended for use as a configuration language.
-Its main use is for extending the [Bazel](https://bazel.build/) build system.
+This project is an experimeental build sytem.
 
-This partial implementation is a port of
+strangemeadowlark started out as a library for parsing and name-resolution of
+Starlark sources. Starlark is a restricted descendant of Python which
+is used within the [Bazel](https://bazel.build/) build system.
+
+strangemeadowlark was thus a partial implementation ported from
 [starlark-go](https://github.com/google/starlark-go) to Rust.
 
-The main use of this package is for extracting information from BUILD files.
-There is a basic interpreter, but it is more than unlikely to evolve into
-a full implementation.
+However, the project goals have changed, and neither Bazel nor Starlark
+compatibility matter anymore. The language has thus changed a bit.
 
 If you want a complete implementation, you may want to reach for
 [starlark-go](https://github.com/google/starlark-go) or
@@ -22,18 +23,6 @@ To run the standard test suite:
 ```bash
 cargo test
 ```
-
-#### Buildifier Parity Tests
-
-This project includes integration tests that verify the pretty-printed output against `buildifier`, the standard formatter for Starlark. These tests ensure that `strangemeadowlark` produces output that is consistent with the canonical style.
-
-To run these tests specifically:
-
-```bash
-cargo test --test buildifier_parity_test
-```
-
-**Note:** These tests require the `buildifier` binary to be installed and available in your system's `PATH`. If `buildifier` is not found, the tests will be skipped automatically (marked as passed with a message).
 
 ### Test with Leak Sanitizer
 

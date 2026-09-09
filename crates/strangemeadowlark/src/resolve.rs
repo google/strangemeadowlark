@@ -580,7 +580,7 @@ impl<'arena> Resolver<'arena> {
         // and redundant global (failing) lookups.
         b.bind(u.id.name, bindx);
         if DEBUG {
-            println!("= {:?}\n", &self.bindings.borrow()[bindx.0]);
+            println!("= {:?}\n", self.bindings.borrow()[bindx.0]);
         }
 
         Some(bindx)
@@ -1262,7 +1262,9 @@ impl<'arena> Resolver<'arena> {
         for param in params.iter() {
             match &param.data {
                 ExprData::BinaryExpr { y, .. } => self.expr(env, y),
-                ExprData::TypedParam { default: Some(y), .. } => self.expr(env, y),
+                ExprData::TypedParam {
+                    default: Some(y), ..
+                } => self.expr(env, y),
                 _ => {}
             }
         }
@@ -1355,11 +1357,7 @@ impl<'arena> Resolver<'arena> {
                         }
                     }
                 }
-                ExprData::TypedParam {
-                    name,
-                    default,
-                    ..
-                } => {
+                ExprData::TypedParam { name, default, .. } => {
                     // e.g. x: int or x: int = 0
                     if let Some(star_star) = star_star {
                         if default.is_some() {
@@ -1412,7 +1410,11 @@ impl<'arena> Resolver<'arena> {
             // or UnaryExpr{Star, None} for bare *.
             let star_ident: Option<&Ident> = match &star.data {
                 ExprData::Ident(id) => Some(id),
-                ExprData::UnaryExpr { op: Token::Star, x: Some(e), .. } => {
+                ExprData::UnaryExpr {
+                    op: Token::Star,
+                    x: Some(e),
+                    ..
+                } => {
                     if let ExprData::Ident(id) = &e.data {
                         Some(id)
                     } else {

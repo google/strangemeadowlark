@@ -166,7 +166,11 @@ impl Value {
             (Value::Int(a), Value::Float(b)) => Value::Bool((*a as f64) < *b),
             (Value::Float(a), Value::Int(b)) => Value::Bool(*a < (*b as f64)),
             (Value::String(a), Value::String(b)) => Value::Bool(a < b),
-            _ => Value::Abort(format!("cannot compare {:?} < {:?}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot compare {:?} < {:?}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
@@ -177,7 +181,11 @@ impl Value {
             (Value::Int(a), Value::Float(b)) => Value::Bool((*a as f64) <= *b),
             (Value::Float(a), Value::Int(b)) => Value::Bool(*a <= (*b as f64)),
             (Value::String(a), Value::String(b)) => Value::Bool(a <= b),
-            _ => Value::Abort(format!("cannot compare {:?} <= {:?}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot compare {:?} <= {:?}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
@@ -188,7 +196,11 @@ impl Value {
             (Value::Int(a), Value::Float(b)) => Value::Bool((*a as f64) > *b),
             (Value::Float(a), Value::Int(b)) => Value::Bool(*a > (*b as f64)),
             (Value::String(a), Value::String(b)) => Value::Bool(a > b),
-            _ => Value::Abort(format!("cannot compare {:?} > {:?}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot compare {:?} > {:?}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
@@ -199,7 +211,11 @@ impl Value {
             (Value::Int(a), Value::Float(b)) => Value::Bool((*a as f64) >= *b),
             (Value::Float(a), Value::Int(b)) => Value::Bool(*a >= (*b as f64)),
             (Value::String(a), Value::String(b)) => Value::Bool(a >= b),
-            _ => Value::Abort(format!("cannot compare {:?} >= {:?}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot compare {:?} >= {:?}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
@@ -227,7 +243,11 @@ impl Value {
                 v.extend_from_slice(b);
                 Value::Tuple(v.into_boxed_slice())
             }
-            _ => Value::Abort(format!("cannot add {} + {}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot add {} + {}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
@@ -237,7 +257,11 @@ impl Value {
             (Value::Int(left), Value::Float(right)) => Value::Float(*left as f64 - right),
             (Value::Float(left), Value::Int(right)) => Value::Float(left - *right as f64),
             (Value::Float(left), Value::Float(right)) => Value::Float(left - right),
-            _ => Value::Abort(format!("cannot subtract {} - {}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot subtract {} - {}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
@@ -265,7 +289,11 @@ impl Value {
                     Value::List(v.into_boxed_slice())
                 }
             }
-            _ => Value::Abort(format!("cannot multiply {} * {}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot multiply {} * {}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
@@ -275,7 +303,11 @@ impl Value {
             (Value::Int(left), Value::Float(right)) => Value::Float(*left as f64 / *right),
             (Value::Float(left), Value::Int(right)) => Value::Float(*left / *right as f64),
             (Value::Float(left), Value::Float(right)) => Value::Float(left / right),
-            _ => Value::Abort(format!("cannot divide {} / {}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot divide {} / {}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
@@ -287,7 +319,11 @@ impl Value {
             }
             (Value::Float(left), Value::Int(right)) => Value::Float(left.div_euclid(*right as f64)),
             (Value::Float(left), Value::Float(right)) => Value::Float(left.div_euclid(*right)),
-            _ => Value::Abort(format!("cannot floor-divide {} // {}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot floor-divide {} // {}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
@@ -299,7 +335,11 @@ impl Value {
             }
             (Value::Float(left), Value::Int(right)) => Value::Float(left.rem_euclid(*right as f64)),
             (Value::Float(left), Value::Float(right)) => Value::Float(left.rem_euclid(*right)),
-            _ => Value::Abort(format!("cannot rem {} % {}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot rem {} % {}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
@@ -310,42 +350,66 @@ impl Value {
             (Value::Float(a), Value::Int(b)) => Value::Float(a.powf(*b as f64)),
             (Value::Int(a), Value::Float(b)) => Value::Float((*a as f64).powf(*b)),
             (Value::Float(a), Value::Float(b)) => Value::Float(a.powf(*b)),
-            _ => Value::Abort(format!("cannot power {} ** {}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot power {} ** {}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
     pub fn bitwise_and(left: &Value, right: &Value) -> Value {
         match (left, right) {
             (Value::Int(left), Value::Int(right)) => Value::Int(left & right),
-            _ => Value::Abort(format!("cannot bitwise-and {} & {}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot bitwise-and {} & {}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
     pub fn bitwise_or(left: &Value, right: &Value) -> Value {
         match (left, right) {
             (Value::Int(left), Value::Int(right)) => Value::Int(left | right),
-            _ => Value::Abort(format!("cannot bitwise-or {} | {}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot bitwise-or {} | {}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
     pub fn bitwise_xor(left: &Value, right: &Value) -> Value {
         match (left, right) {
             (Value::Int(left), Value::Int(right)) => Value::Int(left ^ right),
-            _ => Value::Abort(format!("cannot bitwise-xor {} ^ {}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot bitwise-xor {} ^ {}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
     pub fn shift_left(left: &Value, right: &Value) -> Value {
         match (left, right) {
             (Value::Int(left), Value::Int(right)) => Value::Int(left << right),
-            _ => Value::Abort(format!("cannot shift-left {} << {}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot shift-left {} << {}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
     pub fn shift_right(left: &Value, right: &Value) -> Value {
         match (left, right) {
             (Value::Int(left), Value::Int(right)) => Value::Int(left >> right),
-            _ => Value::Abort(format!("cannot shift-right {} >> {}", left.type_name(), right.type_name())),
+            _ => Value::Abort(format!(
+                "cannot shift-right {} >> {}",
+                left.type_name(),
+                right.type_name()
+            )),
         }
     }
 
@@ -385,7 +449,10 @@ impl Value {
             Value::Tuple(t) => Value::Int(t.len() as i64),
             Value::String(s) => Value::Int(s.len() as i64),
             Value::Dict(d) => Value::Int(d.len() as i64),
-            _ => Value::Abort(format!("object of type '{}' has no len()", self.type_name())),
+            _ => Value::Abort(format!(
+                "object of type '{}' has no len()",
+                self.type_name()
+            )),
         }
     }
 
@@ -396,7 +463,11 @@ impl Value {
                 if i < l.len() {
                     l[i].clone()
                 } else {
-                    Value::Abort(format!("index {} out of range for list of length {}", i, l.len()))
+                    Value::Abort(format!(
+                        "index {} out of range for list of length {}",
+                        i,
+                        l.len()
+                    ))
                 }
             }
             (Value::Tuple(t), Value::Int(i)) => {
@@ -404,7 +475,11 @@ impl Value {
                 if i < t.len() {
                     t[i].clone()
                 } else {
-                    Value::Abort(format!("index {} out of range for tuple of length {}", i, t.len()))
+                    Value::Abort(format!(
+                        "index {} out of range for tuple of length {}",
+                        i,
+                        t.len()
+                    ))
                 }
             }
             (Value::String(s), Value::Int(i)) => {
@@ -412,16 +487,22 @@ impl Value {
                 if i < s.len() {
                     Value::String(s[i..i + 1].to_string())
                 } else {
-                    Value::Abort(format!("index {} out of range for string of length {}", i, s.len()))
+                    Value::Abort(format!(
+                        "index {} out of range for string of length {}",
+                        i,
+                        s.len()
+                    ))
                 }
             }
-            (Value::Dict(d), key) => {
-                match d.get(key) {
-                    Some(v) => v.clone(),
-                    None => Value::Abort(format!("key not found in dict")),
-                }
-            }
-            _ => Value::Abort(format!("cannot index {} with {}", self.type_name(), idx.type_name())),
+            (Value::Dict(d), key) => match d.get(key) {
+                Some(v) => v.clone(),
+                None => Value::Abort("key not found in dict".to_string()),
+            },
+            _ => Value::Abort(format!(
+                "cannot index {} with {}",
+                self.type_name(),
+                idx.type_name()
+            )),
         }
     }
 
@@ -438,27 +519,38 @@ impl Value {
                         l[i] = val;
                         Value::None
                     } else {
-                        Value::Abort(format!("index {} out of range for list of length {}", i, l.len()))
+                        Value::Abort(format!(
+                            "index {} out of range for list of length {}",
+                            i,
+                            l.len()
+                        ))
                     }
                 } else {
                     Value::Abort(format!("list indices must be int, not {}", idx.type_name()))
                 }
             }
-            _ => Value::Abort(format!("{} does not support item assignment", self.type_name())),
+            _ => Value::Abort(format!(
+                "{} does not support item assignment",
+                self.type_name()
+            )),
         }
     }
 
     pub fn slice(&self, lo: Option<&Value>, hi: Option<&Value>, step: Option<&Value>) -> Value {
-        let lo_idx = lo.map(|v| match v {
-            Value::Int(i) => *i as isize,
-            Value::None => 0,
-            _ => 0,
-        }).unwrap_or(0);
-        let hi_idx = hi.map(|v| match v {
-            Value::Int(i) => *i as isize,
-            Value::None => isize::MAX,
-            _ => isize::MAX,
-        }).unwrap_or(isize::MAX);
+        let lo_idx = lo
+            .map(|v| match v {
+                Value::Int(i) => *i as isize,
+                Value::None => 0,
+                _ => 0,
+            })
+            .unwrap_or(0);
+        let hi_idx = hi
+            .map(|v| match v {
+                Value::Int(i) => *i as isize,
+                Value::None => isize::MAX,
+                _ => isize::MAX,
+            })
+            .unwrap_or(isize::MAX);
 
         match self {
             Value::List(l) => {
@@ -515,7 +607,9 @@ impl Value {
             Value::Tuple(t) => Value::Bool(t.iter().any(|v| v == element)),
             Value::String(s) => match element {
                 Value::String(sub) => Value::Bool(s.contains(sub.as_str())),
-                _ => Value::Abort("'in' requires string on left side for string container".to_string()),
+                _ => Value::Abort(
+                    "'in' requires string on left side for string container".to_string(),
+                ),
             },
             Value::Dict(d) => Value::Bool(d.contains_key(element)),
             _ => Value::Abort(format!("cannot use 'in' with {}", container.type_name())),
