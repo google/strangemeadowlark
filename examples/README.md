@@ -9,6 +9,7 @@ binary) from declarative `BUILD` files.
 | [`rust/`](rust/) | Rust (`rustc`) | `rust_library("mathlib")` → `rust_library("greeter")` → `rust_binary("hello_rust")` |
 | [`c/`](c/) | C (`cc`) | `cc_library("mathlib")` → `cc_binary("hello_c")` |
 | [`cpp/`](cpp/) | C++ (`c++`, C++17) | `cc_library("formatter")` → `cc_binary("hello_cpp")` |
+| [`workspace/`](workspace/) | Multi-package + `MODULE.smlk` + local registry | `//libs/math:math` + `@greeter_ext//:greeter_ext` → `//app:demo` |
 
 ## Building and running
 
@@ -27,6 +28,10 @@ smlk build examples/c
 # Build & run the C++ example
 smlk build examples/cpp
 ./examples/cpp/hello_cpp
+
+# Build & run the multi-package + local-registry workspace example
+smlk build //app:demo --workspace examples/workspace
+./examples/workspace/smlk-out/fastbuild/app/demo
 ```
 
 Running `smlk build` a second time without modifying source files reports

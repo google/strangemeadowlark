@@ -42,6 +42,7 @@ fn default_config() -> BuildConfig {
     BuildConfig {
         target_cpu: std::env::consts::ARCH.to_string(),
         mode: "fastbuild".into(),
+        out_dir: String::new(),
     }
 }
 
@@ -334,6 +335,7 @@ fn wasm_component_extension_describes_and_analyzes() -> Result<()> {
   (type $build-config (record
     (field "target-cpu" string)
     (field "mode" string)
+    (field "out-dir" string)
   ))
   (export $e-build-config "build-config" (type $build-config))
   (type $action-spec (record
@@ -389,10 +391,10 @@ fn wasm_component_extension_describes_and_analyzes() -> Result<()> {
 
     ;; analyze(label_ptr, label_len, pkg_ptr, pkg_len, rule_ptr, rule_len,
     ;;         attrs_ptr, attrs_len, deps_ptr, deps_len,
-    ;;         cpu_ptr, cpu_len, mode_ptr, mode_len) -> retptr pointing to Ok(AnalysisResult{[], []})
+    ;;         cpu_ptr, cpu_len, mode_ptr, mode_len, out_dir_ptr, out_dir_len) -> retptr
     ;; layout: offset 0 = tag (0 = Ok), offset 4..12 = actions (0,0), offset 12..20 = providers (0,0)
     (func (export "analyze")
-      (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32)
+      (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32)
       (result i32)
       (i32.store (i32.const 64) (i32.const 0))
       (i32.store (i32.const 68) (i32.const 0))

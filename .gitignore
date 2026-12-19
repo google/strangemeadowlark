@@ -13,3 +13,5 @@ examples/*/*.rlib
 examples/*/hello_rust
 examples/*/hello_c
 examples/*/hello_cpp
+smlk-out/
+examples/*/smlk-out/

@@ -1,0 +1,9 @@
+module(
+    name = "multi_pkg_demo",
+    version = "0.1.0",
+)
+
+smlk_dep(
+    name = "greeter_ext",
+    version = "1.0.0",
+)

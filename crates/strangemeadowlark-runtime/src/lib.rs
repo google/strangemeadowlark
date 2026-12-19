@@ -35,6 +35,7 @@
 
 pub mod builtin_rules;
 pub mod extension;
+pub mod module;
 pub mod pipeline;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -86,6 +87,21 @@ impl SpawnRunner for LocalSpawnRunner {
             "empty command for action {}",
             action.id
         );
+        // Ensure parent directories exist for out-of-tree outputs.
+        for out in &action.outputs {
+            let out_path = if Path::new(out).is_absolute() {
+                PathBuf::from(out)
+            } else {
+                action.working_dir.join(out)
+            };
+            if let Some(parent) = out_path.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                std::fs::create_dir_all(parent).with_context(|| {
+                    format!("create output directory {}", parent.display())
+                })?;
+            }
+        }
         let mut cmd = Command::new(&action.command[0]);
         cmd.args(&action.command[1..]);
         cmd.current_dir(&action.working_dir);

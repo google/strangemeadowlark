@@ -31,6 +31,8 @@ use mangle_interpreter::MemStore;
 
 /// Predicate names for the build-graph Mangle schema.
 pub mod predicates {
+    pub const MODULE: &str = "module";
+    pub const MODULE_DEP: &str = "module_dep";
     pub const TARGET: &str = "target";
     pub const TARGET_ATTR: &str = "target_attr";
     pub const DEPENDS_ON: &str = "depends_on";
@@ -56,6 +58,8 @@ impl BuildGraphStore {
     pub fn new() -> Self {
         let mut store = MemStore::new();
         for rel in [
+            predicates::MODULE,
+            predicates::MODULE_DEP,
             predicates::TARGET,
             predicates::TARGET_ATTR,
             predicates::DEPENDS_ON,
@@ -82,6 +86,36 @@ impl BuildGraphStore {
     /// Commits pending deltas so newly inserted facts are visible to queries.
     pub fn commit(&mut self) {
         self.store.merge_deltas();
+    }
+
+    /// Emits `module(Name, Version, RootPath)`.
+    pub fn add_module(&mut self, name: &str, version: &str, root_path: &str) -> Result<()> {
+        self.store
+            .insert(
+                predicates::MODULE,
+                vec![
+                    MangleValue::String(name.to_string()),
+                    MangleValue::String(version.to_string()),
+                    MangleValue::String(root_path.to_string()),
+                ],
+            )
+            .map_err(|e| anyhow!("insert module: {e:?}"))?;
+        Ok(())
+    }
+
+    /// Emits `module_dep(Name, DepName, Version)`.
+    pub fn add_module_dep(&mut self, name: &str, dep_name: &str, version: &str) -> Result<()> {
+        self.store
+            .insert(
+                predicates::MODULE_DEP,
+                vec![
+                    MangleValue::String(name.to_string()),
+                    MangleValue::String(dep_name.to_string()),
+                    MangleValue::String(version.to_string()),
+                ],
+            )
+            .map_err(|e| anyhow!("insert module_dep: {e:?}"))?;
+        Ok(())
     }
 
     /// Emits `target(Label, RuleClass)`.

@@ -68,10 +68,12 @@ Built-in rules:
 
 | Rule | Purpose | Key attributes |
 |---|---|---|
-| `rust_library` | Compile a Rust `.rlib` | `name`, `srcs`*, `deps`, `edition`, `crate_name` |
-| `rust_binary` | Compile & link a Rust binary | `name`, `srcs`*, `deps`, `edition`, `crate_name` |
+| `rust_library` | Compile a Rust `.rlib` | `name`, `srcs`*, `deps`, `edition`, `crate_name`, `crate_features`, `rustc_flags` |
+| `rust_binary` | Compile & link a Rust binary | `name`, `srcs`*, `deps`, `edition`, `crate_name`, `crate_features`, `rustc_flags` |
+| `rust_import` | Import a prebuilt `.rlib` | `name`, `rlib`*, `crate_name`, `deps` |
 | `cc_library` | Compile C (`.c`) or C++ (`.cc`/`.cpp`/`.cxx`) objects | `name`, `srcs`*, `hdrs`, `deps`, `includes`, `copts`, `linkopts` |
 | `cc_binary` | Compile & link a C or C++ binary | `name`, `srcs`*, `hdrs`, `deps`, `includes`, `copts`, `linkopts` |
+| `cc_import` | Import a prebuilt static `.a` library | `name`, `static_library`*, `hdrs`, `includes`, `linkopts`, `deps`, `is_cpp` |
 
 (* required)
 
@@ -137,7 +139,52 @@ See [`mangle-queries.md`](mangle-queries.md) for the full predicate schema
 
 ---
 
-## 5. Use custom WASM Component rule extensions
+## 5. Multi-package workspaces, `MODULE.smlk`, and local registries
+
+For larger projects with multiple packages (`//libs/math:math`, `//app:demo`)
+and external dependencies (`@greeter_ext//:greeter_ext`), add a `MODULE.smlk`
+file at the workspace root:
+
+```python
+# MODULE.smlk
+module(name = "multi_pkg_demo", version = "0.1.0")
+smlk_dep(name = "greeter_ext", version = "1.0.0")
+
+# Optional: point a dependency at a local checkout during development
+# local_path_override(module_name = "greeter_ext", path = "../greeter_ext")
+```
+
+External modules are resolved via **Minimal Version Selection (MVS)** from a
+local registry (`--registry <dir>`, `SMLK_REGISTRY`, or `./registry` if
+present):
+
+```text
+registry/
+  modules/
+    greeter_ext/
+      1.0.0/
+        MODULE.smlk      # module metadata & transitive smlk_dep(...)
+        source.json      # {"type": "local_path", "path": "..."}
+        BUILD            # optional overlay BUILD file (e.g. cc_import / rust_import)
+```
+
+Build a target by label (outputs are placed out-of-tree under
+`smlk-out/<mode>/...`):
+
+```sh
+smlk build //app:demo --workspace examples/workspace
+./examples/workspace/smlk-out/fastbuild/app/demo
+```
+
+Query modules and cross-package dependencies with Mangle:
+
+```sh
+smlk query //app:demo 'm(Name, Ver) :- module(Name, Ver, _).' m --workspace examples/workspace
+```
+
+---
+
+## 6. Use custom WASM Component rule extensions
 
 Pass one or more `--ext <file.wasm>` flags to load third-party rule extensions
 implementing [`wit/rule-extension.wit`](../wit/rule-extension.wit):
