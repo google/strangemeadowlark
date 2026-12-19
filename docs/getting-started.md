@@ -182,6 +182,30 @@ Query modules and cross-package dependencies with Mangle:
 smlk query //app:demo 'm(Name, Ver) :- module(Name, Ver, _).' m --workspace examples/workspace
 ```
 
+### Importing prebuilt C/C++ static libraries and Rust `.rlib`s
+
+Use `cc_import` and `rust_import` in any `BUILD` file (or in a registry
+module's overlay `BUILD` file) to expose prebuilt artifacts as normal targets:
+
+```python
+# third_party/BUILD
+cc_import(
+    name = "calc",
+    static_library = "libcalc.a",
+    hdrs = ["include/calc.h"],
+    includes = ["include"],
+    linkopts = ["-lpthread"],
+)
+
+rust_import(
+    name = "pre",
+    crate_name = "pre",
+    rlib = "libpre.rlib",
+)
+```
+
+Downstream targets depend on them like any source-built library (`deps = ["//third_party:calc"]` or `deps = ["@sqlite3//:sqlite3"]`).
+
 ---
 
 ## 6. Use custom WASM Component rule extensions

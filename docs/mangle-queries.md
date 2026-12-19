@@ -4,26 +4,28 @@ The build graph **is** a Mangle Datalog database. Query it directly.
 
 ## Fact schema
 
+### Module facts (from `MODULE.smlk` + MVS)
+
+```datalog
+module(Name, Version, RootPath).
+module_dep(Name, DepName, Version).
+```
+
 ### Loading facts (from `run_load`)
 
-```
+```datalog
 target(Label, RuleClass).
 target_attr(Label, AttrName, Value).
-```
-
-### Dependency facts
-
-```
 depends_on(Label, Dep).
 ```
 
-### Analysis facts (from rule impls)
+### Analysis facts (from `RuleExtension::analyze`)
 
-```
-action(ActionId, Label, Kind, Command).
+```datalog
+action(ActionId, Label, Mnemonic, Command).
 action_input(ActionId, Artifact).
 action_output(ActionId, Artifact).
-provider(Label, ProviderKey, Value).
+provider(Label, ProviderKey, FieldName, Value).
 ```
 
 ## Running queries
@@ -93,7 +95,14 @@ cc_lib(Label) :- target(Label, "cc_library").
 ### Providers for a target
 
 ```datalog
-target_provider(Key, Val) :- provider("//lib:core", Key, Val).
+target_provider(Key, Field, Val) :- provider("//lib:core", Key, Field, Val).
+```
+
+### Resolved modules and module dependencies
+
+```datalog
+resolved_mod(Name, Version) :- module(Name, Version, _).
+mod_edge(From, To, Version) :- module_dep(From, To, Version).
 ```
 
 ## Two execution paths

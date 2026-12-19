@@ -3,23 +3,24 @@
 ## Three-phase model (like Bazel)
 
 ```
-BUILD files ──▶ Loading ──▶ target/target_attr facts
-                  │
-                  ▼
-             Analysis ──▶ action/provider facts
-                  │
-                  ▼
-             Execution ──▶ artifacts on disk
+MODULE.smlk + BUILD files ──▶ Loading ──▶ module/target/target_attr/depends_on facts
+                                 │
+                                 ▼
+                            Analysis ──▶ action/provider facts
+                                 │
+                                 ▼
+                            Execution ──▶ artifacts on disk (smlk-out/)
 ```
 
-All three phases read from and write to one **Mangle fact store**. There is no separate graph representation.
+All three phases read from and write to one **Mangle fact store** (`BuildGraphStore`). There is no separate graph representation.
 
-## Loading
+## Module resolution & Loading
 
-1. Parse BUILD file → AST → resolve → MIR → WASM (`compile_file`).
-2. Instantiate in wasmtime, call `run_load()`.
-3. Rule calls (`cc_library(...)`, etc.) become `call_builtin` host calls.
-4. Host intercepts, emits `target(Label, RuleClass)` and `target_attr(Label, AttrName, Value)` facts.
+1. If a `MODULE.smlk` file exists at the workspace root, resolve external module dependencies (`smlk_dep`, `local_path_override`) against a local registry using **Minimal Version Selection (MVS)** with strict per-module repo visibility. Emit `module(Name, Version, RootPath)` and `module_dep(Name, DepName, Version)` facts.
+2. For each reachable package (`//pkg:target` or `@repo//pkg:target`), parse its `BUILD` file → AST → resolve → MIR → WASM (`compile_file`).
+3. Instantiate in wasmtime, call `run_load()`.
+4. Rule calls (`rust_binary(...)`, `cc_library(...)`, `cc_import(...)`, `rust_import(...)`, custom rules) become `call_builtin` host calls, validated against each rule's registered `RuleSchema`.
+5. Host emits `target(Label, RuleClass)`, `target_attr(Label, AttrName, Value)`, and `depends_on(Label, DepLabel)` facts.
 
 ## Analysis
 
@@ -32,10 +33,10 @@ All three phases read from and write to one **Mangle fact store**. There is no s
 
 ## Execution
 
-1. Extract actions from the fact store.
+1. Extract actions from analysis. Outputs for workspace label builds are placed out-of-tree under `smlk-out/<mode>/...` (configured via `BuildConfig.out_dir`), keeping source trees and external modules clean.
 2. Build an `ActionGraph` (dependencies inferred from input/output artifact overlap).
 3. Topological sort (Kahn's algorithm, cycle detection).
-4. `execute_graph`: run each action via a `SpawnRunner`, skipping cache hits.
+4. `execute_graph`: run each action via a `SpawnRunner` (creating output directories as needed), skipping cache hits.
 5. Cache: all outputs exist and are newer than all inputs (mtime-based; TODO: SHA-256).
 
 ## WASM codegen

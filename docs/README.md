@@ -20,14 +20,14 @@ crates/
   strangemeadowlark-mangle/   # BuildGraphStore: Mangle schema, fact bridge, Datalog queries
   strangemeadowlark-runtime/  # ExtensionRegistry, WASM Component host, built-in Rust/C rules,
                               # loading/analysis pipeline, ActionGraph, SpawnRunner + cache
-  strangemeadowlark-driver/   # CLI binary (stub)
+  strangemeadowlark-driver/   # `smlk` CLI binary (build, query, info)
 ```
 
 ## Build & test
 
 ```sh
 cargo build --workspace
-cargo test --workspace      # 152 tests
+cargo test --workspace      # 156 tests
 ```
 
 ## Documentation
