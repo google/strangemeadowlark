@@ -8,7 +8,7 @@ repository.workspace = true
 description = "StrangeMeadowlark build-system driver (CLI)"
 
 [[bin]]
-name = "strangemeadowlark-driver"
+name = "smlk"
 path = "src/main.rs"
 
 [dependencies]

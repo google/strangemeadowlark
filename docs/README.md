@@ -32,6 +32,7 @@ cargo test --workspace      # 152 tests
 
 ## Documentation
 
+- [Getting Started (`smlk` CLI)](getting-started.md) — end-user guide for installing and running `smlk`.
 - [Architecture](architecture.md) — three-phase model, WASM codegen, extension model.
 - [Writing Build Rules](writing-rules.md) — guide: extending StrangeMeadowlark with native Rust or WASM Component rules.
 - [Host ABI](host-abi.md) — the 23 core-WASM host imports used by compiled BUILD files.

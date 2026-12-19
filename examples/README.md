@@ -1,8 +1,8 @@
 # Examples
 
-Self-contained example projects showing how StrangeMeadowlark drives builds
-for **Rust**, **C**, and **C++** projects (each with libraries and a binary)
-from declarative `BUILD` files.
+Self-contained example projects showing how StrangeMeadowlark (`smlk`) drives
+builds for **Rust**, **C**, and **C++** projects (each with libraries and a
+binary) from declarative `BUILD` files.
 
 | Directory | Language | Targets |
 |---|---|---|
@@ -12,35 +12,36 @@ from declarative `BUILD` files.
 
 ## Building and running
 
-From the repository root:
+After `cargo install --path crates/strangemeadowlark-driver` (or replace
+`smlk` with `cargo run --bin smlk --`):
 
 ```sh
 # Build & run the Rust example
-cargo run -p strangemeadowlark-driver -- build examples/rust
+smlk build examples/rust
 ./examples/rust/hello_rust
 
 # Build & run the C example
-cargo run -p strangemeadowlark-driver -- build examples/c
+smlk build examples/c
 ./examples/c/hello_c
 
 # Build & run the C++ example
-cargo run -p strangemeadowlark-driver -- build examples/cpp
+smlk build examples/cpp
 ./examples/cpp/hello_cpp
 ```
 
-Running `build` a second time without modifying source files reports
+Running `smlk build` a second time without modifying source files reports
 `[cached]` for every action.
 
 ## Querying the build graph with Mangle
 
 ```sh
 # List transitive dependencies in the Rust example
-cargo run -p strangemeadowlark-driver -- query examples/rust \
+smlk query examples/rust \
   'trans_dep(A, B) :- depends_on(A, B). trans_dep(A, C) :- trans_dep(A, B), depends_on(B, C).' \
   trans_dep
 
 # List all actions declared by the C++ example
-cargo run -p strangemeadowlark-driver -- query examples/cpp \
+smlk query examples/cpp \
   'acts(Label, Mnemonic, Cmd) :- action(_, Label, Mnemonic, Cmd).' \
   acts
 ```
