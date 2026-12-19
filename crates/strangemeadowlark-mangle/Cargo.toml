@@ -13,5 +13,6 @@ mangle-ast.workspace = true
 mangle-analysis.workspace = true
 mangle-ir.workspace = true
 mangle-common.workspace = true
+mangle-interpreter.workspace = true
 mangle-driver.workspace = true
 anyhow.workspace = true

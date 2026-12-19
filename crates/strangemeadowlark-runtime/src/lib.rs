@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 the strangemeadowlark authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -32,6 +32,10 @@
 //! of actions: modules *request*, the host *decides*.
 
 #![allow(dead_code)]
+
+pub mod builtin_rules;
+pub mod extension;
+pub mod pipeline;
 
 use anyhow::{Context, Result, bail, ensure};
 use std::collections::{HashMap, HashSet};

@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 the strangemeadowlark authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -412,16 +412,6 @@ fn build_linker(engine: &Engine) -> Result<Linker<BuildHost>> {
             };
             ref_of(&mut c, r)
         },
-    )?;
-
-    // host_call (not used in loading, but required by the module).
-    linker.func_wrap(
-        "env",
-        "host_call",
-        |mut c: wasmtime::Caller<'_, BuildHost>,
-         _m: i32,
-         _a: Option<Rooted<ExternRef>>|
-         -> Result<Option<Rooted<ExternRef>>> { ref_of(&mut c, SmValue::None) },
     )?;
 
     Ok(linker)

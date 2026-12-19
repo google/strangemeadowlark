@@ -1,6 +1,8 @@
 # Host ABI
 
-The WASM module imports 24 host functions from the `env` module. All StrangeMeadowlark values are `externref` handles.
+The BUILD-file WASM module imports 23 host functions from the `env` module. All StrangeMeadowlark values are `externref` handles.
+
+(Rule implementations use the Component Model WIT interface in [`wit/rule-extension.wit`](../wit/rule-extension.wit) rather than this core-WASM ABI.)
 
 ## Constants
 
@@ -53,18 +55,4 @@ The WASM module imports 24 host functions from the `env` module. All StrangeMead
 
 | Import | Signature | Purpose |
 |--------|-----------|---------|
-| `call_builtin` | `(i32, externref) → externref` | Builtin/rule call (name ID, args tuple). **Single interception point** for rule calls (loading) and action declarations (analysis). |
-| `host_call` | `(i32, externref) → externref` | Generic dispatch for the safe action interface (reserved). |
-
-## Safe action interface
-
-During analysis, rule implementations call predeclared builtins to *declare* actions. The host intercepts these via `call_builtin`:
-
-| Builtin name | Args | Effect |
-|---|---|---|
-| `declare_action` | `(inputs, outputs, command)` | Records an action |
-| `create_artifact` | `(path,)` | Returns an artifact handle |
-| `declare_file` | `(path,)` | Returns an artifact handle |
-| `register_provider` | `(key, value)` | Records a provider |
-
-**The WASM module never executes anything.** It declares; the `SpawnRunner` executes.
+| `call_builtin` | `(i32, externref) → externref` | Builtin/rule call (name ID, args tuple). Interception point for declarative rule calls in BUILD files during loading. |

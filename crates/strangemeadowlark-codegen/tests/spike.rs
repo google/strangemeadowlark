@@ -1,4 +1,4 @@
-// Copyright 2026 Google LLC
+// Copyright 2026 the strangemeadowlark authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -392,14 +392,6 @@ fn build_linker(engine: &Engine) -> Result<Linker<Host>> {
         |mut c: wasmtime::Caller<'_, Host>, idx: i32| -> Result<Option<Rooted<ExternRef>>> {
             ref_of(&mut c, Value::FuncRef(idx as usize))
         },
-    )?;
-    linker.func_wrap(
-        "env",
-        "host_call",
-        |mut c: wasmtime::Caller<'_, Host>,
-         _m: i32,
-         _a: Option<Rooted<ExternRef>>|
-         -> Result<Option<Rooted<ExternRef>>> { ref_of(&mut c, Value::None) },
     )?;
     Ok(linker)
 }

@@ -13,4 +13,6 @@ path = "src/main.rs"
 
 [dependencies]
 strangemeadowlark-runtime.workspace = true
+strangemeadowlark-mangle.workspace = true
+mangle-common.workspace = true
 anyhow.workspace = true

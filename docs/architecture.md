@@ -23,12 +23,12 @@ All three phases read from and write to one **Mangle fact store**. There is no s
 
 ## Analysis
 
-1. For each target, call its rule implementation function (`impl_<idx>` export).
-2. The impl receives a `ctx` handle (a dict with `label`, `attrs`).
-3. The impl calls predeclared builtins: `declare_action(inputs, outputs, command)`, `register_provider(key, value)`.
-4. Host intercepts, emits `action`, `action_input`, `action_output`, `provider` facts.
+1. Targets are topologically ordered by `depends_on` so dependency providers are computed first.
+2. Each target is dispatched to its registered `RuleExtension` (native Rust or a WASM Component implementing `wit/rule-extension.wit`).
+3. `analyze(ctx)` receives typed attributes, dependency providers, and `BuildConfig`, and returns structured `ActionSpec`s (`argv`, `inputs`, `outputs`, `mnemonic`) and `Provider`s.
+4. Host records `action`, `action_input`, `action_output`, and `provider` facts in the Mangle store.
 
-**Safety property**: the WASM module has zero ambient capability — no WASI, no filesystem, no process spawning. It only declares. The host is the sole executor.
+**Safety property**: both compiled BUILD modules (core WASM, no WASI) and WASM Component rule extensions (`world rule-extension`, zero imports) have zero ambient capability — no filesystem, no network, no process spawning. They only declare. The host `SpawnRunner` is the sole executor.
 
 ## Execution
 

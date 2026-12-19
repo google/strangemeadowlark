@@ -8,3 +8,8 @@ Cargo.lock
 **.swp
 **.swo
 **.swn
+examples/*/*.o
+examples/*/*.rlib
+examples/*/hello_rust
+examples/*/hello_c
+examples/*/hello_cpp

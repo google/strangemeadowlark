@@ -1,0 +1,78 @@
+package strangemeadowlark:rules@0.1.0;
+
+interface types {
+    variant attr-type {
+        str-type,
+        label-type,
+        bool-type,
+        int-type,
+        str-list,
+        label-list,
+    }
+
+    variant attr-value {
+        str-val(string),
+        label-val(string),
+        bool-val(bool),
+        int-val(s64),
+        str-list(list<string>),
+        label-list(list<string>),
+    }
+
+    record attr-schema {
+        name: string,
+        ty: attr-type,
+        required: bool,
+        default-val: option<attr-value>,
+    }
+
+    record rule-schema {
+        name: string,
+        attrs: list<attr-schema>,
+    }
+
+    record provider {
+        key: string,
+        fields: list<tuple<string, attr-value>>,
+    }
+
+    record dep-providers {
+        label: string,
+        providers: list<provider>,
+    }
+
+    record build-config {
+        target-cpu: string,
+        mode: string,
+    }
+
+    record action-spec {
+        id: string,
+        mnemonic: string,
+        inputs: list<string>,
+        outputs: list<string>,
+        argv: list<string>,
+        env: list<tuple<string, string>>,
+    }
+
+    record analysis-context {
+        label: string,
+        package-dir: string,
+        rule-name: string,
+        attrs: list<tuple<string, attr-value>>,
+        deps: list<dep-providers>,
+        config: build-config,
+    }
+
+    record analysis-result {
+        actions: list<action-spec>,
+        providers: list<provider>,
+    }
+}
+
+world rule-extension {
+    use types.{rule-schema, analysis-context, analysis-result};
+
+    export describe-rules: func() -> list<rule-schema>;
+    export analyze: func(ctx: analysis-context) -> result<analysis-result, string>;
+}

@@ -1,4 +1,4 @@
-// Copyright 2024 Google LLC
+// Copyright 2024 the strangemeadowlark authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -246,8 +246,8 @@ pub enum ResolveError {
 pub fn resolve_file<'u, 'a>(
     file: &'u FileUnit<'a>,
     arena: &'a Arena,
-    is_predeclared: fn(&str) -> bool,
-    is_universal: fn(&str) -> bool,
+    is_predeclared: impl Fn(&str) -> bool,
+    is_universal: impl Fn(&str) -> bool,
 ) -> std::result::Result<FileUnitWithModule<'u, 'a>, Vec<ResolveError>> {
     repl_chunk(file, arena, None, is_predeclared, is_universal)
 }
@@ -258,15 +258,15 @@ pub fn repl_chunk<'u, 'a>(
     file_unit: &'u FileUnit<'a>,
     arena: &'a Arena,
     is_global: Option<fn(&str) -> bool>,
-    is_predeclared: fn(&str) -> bool,
-    is_universal: fn(&str) -> bool,
+    is_predeclared: impl Fn(&str) -> bool,
+    is_universal: impl Fn(&str) -> bool,
 ) -> std::result::Result<FileUnitWithModule<'u, 'a>, Vec<ResolveError>> {
     let mut r = Resolver::new(
         arena,
         file_unit.path,
         is_global,
-        is_predeclared,
-        is_universal,
+        &is_predeclared,
+        &is_universal,
     );
     r.stmts(FILE_BLOCK, file_unit.stmts);
     r.resolve_local_uses(FILE_BLOCK);
@@ -361,7 +361,7 @@ impl<'a> Block<'a> {
     }
 }
 
-pub struct Resolver<'a> {
+pub struct Resolver<'a, 'p> {
     arena: &'a Arena,
     path: &'a Path,
     // file = blocks[0]
@@ -383,8 +383,8 @@ pub struct Resolver<'a> {
     // or already declared in the module globals (as in a REPL).
     // isGlobal may be nil.
     is_global: Option<fn(&str) -> bool>,
-    is_predeclared: fn(&str) -> bool,
-    is_universal: fn(&str) -> bool,
+    is_predeclared: &'p dyn Fn(&str) -> bool,
+    is_universal: &'p dyn Fn(&str) -> bool,
 
     loops: u16,   // number of enclosing for/while loops
     ifstmts: u16, // number of enclosing if statements loops
@@ -392,13 +392,13 @@ pub struct Resolver<'a> {
     errors: RefCell<Vec<ResolveError>>,
 }
 
-impl<'arena> Resolver<'arena> {
+impl<'arena, 'p> Resolver<'arena, 'p> {
     fn new(
         arena: &'arena Arena,
         path: &'arena Path,
         is_global: Option<fn(&str) -> bool>,
-        is_predeclared: fn(&str) -> bool,
-        is_universal: fn(&str) -> bool,
+        is_predeclared: &'p dyn Fn(&str) -> bool,
+        is_universal: &'p dyn Fn(&str) -> bool,
     ) -> Self {
         Resolver {
             arena,
