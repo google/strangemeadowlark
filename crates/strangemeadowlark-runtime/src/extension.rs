@@ -40,7 +40,7 @@ use wasmtime::{Config, Engine, Store};
 /// Generated host bindings from `wit/rule-extension.wit`.
 pub mod wit {
     wasmtime::component::bindgen!({
-        path: "../../wit/rule-extension.wit",
+        path: "wit/rule-extension.wit",
         world: "rule-extension",
     });
 }
